@@ -1,0 +1,584 @@
+// 模擬：網格、尋路、貓狗與客人的行為
+(function () {
+  const G = window.G;
+  const { rnd, pick, clamp } = G.util;
+  let S = null, grid = null, spotCache = {};
+  const sim = G.sim = {};
+  Object.defineProperty(G, 'S', { get: () => S });
+  G.FX = [];
+  const fx = (x, y, text, color, big) => G.FX.push({ x, y, text, color: color || '#fff', t: 0, life: 1.3, big });
+  G.fx = fx;
+
+  const byId = id => (id == null ? null : S.furn.find(f => f.id === id) || null);
+  const petById = id => (id == null ? null : S.pets.find(p => p.id === id) || null);
+  const custById = id => (id == null ? null : S.custs.find(c => c.id === id) || null);
+  sim.byId = byId; sim.petById = petById; sim.custById = custById;
+
+  // ---------------- 網格與尋路 ----------------
+  const inside = (x, y) => x >= 0 && y >= 0 && x < G.COLS && y < G.ROWS;
+  const walk = (x, y) => inside(x, y) && !grid[y][x];
+  const DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+  const key = (x, y) => y * G.COLS + x;
+  const adj = (f, x, y) => Math.abs(f.x - x) + Math.abs(f.y - y) === 1;
+
+  function rebuildGrid() {
+    grid = [];
+    for (let y = 0; y < G.ROWS; y++) grid.push(new Array(G.COLS).fill(null));
+    S.furn.forEach(f => { grid[f.y][f.x] = f; });
+    spotCache = {};
+  }
+  sim.furnAt = (x, y) => (inside(x, y) ? grid[y][x] : null);
+
+  // 從 (sx,sy) 找到第一個符合 isGoal 的可走格，回傳路徑（不含起點）；起點可以是家具格
+  function bfs(sx, sy, isGoal) {
+    if (isGoal(sx, sy)) return [];
+    const s = key(sx, sy), prev = new Map([[s, -1]]), q = [[sx, sy]];
+    for (let qi = 0; qi < q.length; qi++) {
+      const [x, y] = q[qi];
+      for (const [dx, dy] of DIRS) {
+        const nx = x + dx, ny = y + dy;
+        if (!walk(nx, ny)) continue;
+        const k = key(nx, ny);
+        if (prev.has(k)) continue;
+        prev.set(k, key(x, y));
+        if (isGoal(nx, ny)) {
+          const path = [];
+          for (let c = k; c !== s; c = prev.get(c)) path.push({ x: c % G.COLS, y: Math.floor(c / G.COLS) });
+          return path.reverse();
+        }
+        q.push([nx, ny]);
+      }
+    }
+    return null;
+  }
+  function distMap(sx, sy) {
+    const d = new Array(G.COLS * G.ROWS).fill(null);
+    d[key(sx, sy)] = 0;
+    const q = [[sx, sy]];
+    for (let qi = 0; qi < q.length; qi++) {
+      const [x, y] = q[qi];
+      for (const [dx, dy] of DIRS) {
+        const nx = x + dx, ny = y + dy;
+        if (!walk(nx, ny) || d[key(nx, ny)] != null) continue;
+        d[key(nx, ny)] = d[key(x, y)] + 1;
+        q.push([nx, ny]);
+      }
+    }
+    return d;
+  }
+
+  // 走到 isGoal，hop = 最後跳上去的家具格
+  function goTo(a, isGoal, hop) {
+    const sx = Math.round(a.x), sy = Math.round(a.y);
+    const p = bfs(sx, sy, isGoal);
+    a.goalFn = isGoal; a.hop = hop || null;
+    if (!p) { a.path = []; return false; }
+    if (a.x !== sx || a.y !== sy) p.unshift({ x: sx, y: sy });
+    if (hop) p.push({ x: hop.x, y: hop.y });
+    a.path = p;
+    return true;
+  }
+  const goToTile = (a, t) => goTo(a, (x, y) => x === t.x && y === t.y);
+
+  // 找最近的家具（走到它旁邊），回傳 { f, path }
+  function nearest(a, list) {
+    if (!list.length) return null;
+    const sx = Math.round(a.x), sy = Math.round(a.y);
+    const goal = (x, y) => list.some(f => adj(f, x, y));
+    const path = bfs(sx, sy, goal);
+    if (!path) return null;
+    const end = path.length ? path[path.length - 1] : { x: sx, y: sy };
+    const f = list.find(f => adj(f, end.x, end.y));
+    if (a.x !== sx || a.y !== sy) path.unshift({ x: sx, y: sy });
+    return { f, path, goal: (x, y) => adj(f, x, y) };
+  }
+
+  function randomFloorNear(a, r) {
+    const sx = Math.round(a.x), sy = Math.round(a.y), out = [];
+    for (let y = 0; y < G.ROWS; y++) for (let x = 0; x < G.COLS; x++) {
+      if (!walk(x, y) || (x === G.DOOR.x && y === G.DOOR.y)) continue;
+      const d = Math.abs(x - sx) + Math.abs(y - sy);
+      if (d >= 1 && d <= r) out.push({ x, y });
+    }
+    return out.length ? pick(out) : null;
+  }
+
+  function move(a, dt, speed) {
+    let d = speed * dt;
+    while (d > 0 && a.path && a.path.length) {
+      const t = a.path[0], dx = t.x - a.x, dy = t.y - a.y, dist = Math.hypot(dx, dy);
+      if (Math.abs(dx) > 0.01) a.face = dx > 0 ? 1 : -1;
+      if (dist <= d) { a.x = t.x; a.y = t.y; a.path.shift(); d -= dist; }
+      else { a.x += dx / dist * d; a.y += dy / dist * d; d = 0; }
+    }
+    a.moving = !!(a.path && a.path.length);
+    return !a.moving;
+  }
+
+  // ---------------- 能力換算 ----------------
+  const tr = (p, id) => p.trait === id;
+  const petRate = p => (8 + p.stats.pet * 3) * (tr(p, 'fastpet') ? 1.25 : 1) * (S.faction === 'meow' && p.species === 'cat' ? 1.15 : 1);
+  const tireMul = p => (tr(p, 'iron') ? 0.8 : 1) * (tr(p, 'lazy') ? 1.25 : 1) * (S.faction === 'woof' ? 0.9 : 1);
+  const tireRate = p => (8 - p.stats.stam) * tireMul(p);
+  const recMul = p => (0.7 + p.stats.rec * 0.15) * (tr(p, 'sleepy') ? 1.3 : 1);
+  const cashDur = p => (4.6 - p.stats.cash * 0.6) / ((tr(p, 'cashier') ? 1.2 : 1) * (S.faction === 'woof' ? 1.15 : 1));
+  const petSpeed = p => 2.4 * (tr(p, 'swift') ? 1.4 : 1);
+  sim.petRate = petRate; sim.cashDur = cashDur;
+
+  // ---------------- 新遊戲 / 存讀檔 ----------------
+  const newStats = () => ({ served: 0, angry: 0, income: 0 });
+
+  function initPet(p) {
+    p.x = G.DOOR.x; p.y = G.DOOR.y; p.path = []; p.state = 'idle'; p.target = null;
+    p.anim = rnd(0, 10); p.face = 1; p.restStage = 0; p.ate = 0; p.retry = 0; p.timer = 0;
+    return p;
+  }
+  function addFurn(type, x, y) {
+    const f = { id: S.nextId++, type, x, y, pet: null, cust: null };
+    if (type === 'counter') f.queue = [];
+    S.furn.push(f);
+    return f;
+  }
+  function rollCandidates() {
+    const sp = G.FACTIONS[S.faction].species;
+    S.cand = [];
+    for (let i = 0; i < 4; i++) S.cand.push(G.makePet(pick(sp)));
+  }
+
+  sim.newGame = function (faction) {
+    S = {
+      v: 1, faction, money: G.START_MONEY, day: 1, t: 0, rep: 2.5, furn: [], pets: [], custs: [], cand: [],
+      nextId: 1, spawnT: 1.5, stats: newStats(), total: { served: 0, income: 0 }, paused: false,
+    };
+    G.START_LAYOUT[faction].forEach(([type, x, y]) => addFurn(type, x, y));
+    rebuildGrid();
+    G.START_STAFF[faction].forEach(([sp, role]) => {
+      const p = G.makePet(sp || pick(['cat', 'dog']), { role, lo: 2, hi: 3, traitChance: 0.4 });
+      p.id = S.nextId++;
+      S.pets.push(initPet(p));
+    });
+    rollCandidates();
+    G.FX.length = 0;
+  };
+
+  const PET_KEEP = ['id', 'name', 'species', 'coat', 'stats', 'trait', 'wage', 'fatigue', 'role'];
+  sim.serialize = function () {
+    const o = {};
+    Object.keys(S).forEach(k => { if (k !== 'custs' && k !== 'furn' && k !== 'pets') o[k] = S[k]; });
+    o.furn = S.furn.map(({ id, type, x, y }) => ({ id, type, x, y }));
+    o.pets = S.pets.map(p => { const q = {}; PET_KEEP.forEach(k => { q[k] = p[k]; }); return q; });
+    return JSON.stringify(o);
+  };
+  sim.load = function (data) {
+    S = Object.assign({ cand: [], stats: newStats(), total: { served: 0, income: 0 } }, data);
+    S.custs = []; S.paused = false;
+    S.furn.forEach(f => { f.pet = null; f.cust = null; if (f.type === 'counter') f.queue = []; });
+    S.pets.forEach(initPet);
+    rebuildGrid();
+    G.FX.length = 0;
+  };
+
+  // ---------------- 貓狗 ----------------
+  const postKind = p => (p.role === 'service' ? 'station' : 'counter');
+  const napType = p => (p.species === 'cat' ? 'tower' : 'dogbed');
+  const freeOf = type => S.furn.filter(f => f.type === type && f.pet == null);
+
+  function reservePet(p, f) { f.pet = p.id; p.target = f.id; }
+  function releasePet(p) {
+    const f = byId(p.target);
+    if (f && f.pet === p.id) f.pet = null;
+    p.target = null;
+  }
+  function postBusy(f) {
+    if (f.type === 'station') return f.cust != null;
+    if (f.type === 'counter') { const c = custById(f.queue[0]); return !!(c && c.state === 'paying'); }
+    return false;
+  }
+
+  function goRest(p) {
+    releasePet(p);
+    let list = p.restStage === 0 ? freeOf('bowl') : [];
+    if (!list.length) { list = freeOf(napType(p)); if (list.length) p.restStage = 1; }
+    if (!list.length) list = freeOf('bowl');
+    const r = nearest(p, list);
+    if (r) {
+      reservePet(p, r.f);
+      p.path = r.path; p.path.push({ x: r.f.x, y: r.f.y });
+      p.goalFn = r.goal; p.hop = r.f;
+      p.state = 'toRest';
+      return;
+    }
+    p.state = 'floor'; p.path = []; p.retry = 1.5;
+  }
+
+  function petDecide(p) {
+    if (p.fatigue >= G.TIRED) { p.restStage = 0; p.ate = 0; goRest(p); return; }
+    const r = nearest(p, S.furn.filter(f => f.type === postKind(p) && f.pet == null));
+    if (r) {
+      reservePet(p, r.f);
+      p.path = r.path; p.path.push({ x: r.f.x, y: r.f.y });
+      p.goalFn = r.goal; p.hop = r.f;
+      p.state = 'toPost';
+      return;
+    }
+    const t = randomFloorNear(p, 3);
+    if (t) goToTile(p, t);
+    p.state = 'wander'; p.timer = rnd(1.5, 3);
+  }
+
+  function petUpdate(p, dt) {
+    const arrived = move(p, dt, petSpeed(p));
+    p.anim += dt;
+    const f = byId(p.target);
+    switch (p.state) {
+      case 'idle': petDecide(p); break;
+      case 'wander':
+        p.timer -= dt;
+        if (arrived && p.timer <= 0) petDecide(p);
+        break;
+      case 'toPost': if (arrived) p.state = 'post'; break;
+      case 'post':
+        if (!f) { p.state = 'idle'; break; }
+        if (postBusy(f)) break;
+        if (p.fatigue >= G.TIRED) { p.restStage = 0; p.ate = 0; goRest(p); fx(p.x, p.y - 0.4, '好累…', '#ffd0d0'); break; }
+        if (f.type !== postKind(p)) { releasePet(p); p.state = 'idle'; }
+        break;
+      case 'toRest': if (arrived) p.state = 'rest'; break;
+      case 'rest': {
+        if (!f) { p.state = 'idle'; break; }
+        const r = G.FURN[f.type].rate * recMul(p) * dt;
+        p.fatigue = Math.max(0, p.fatigue - r); p.ate += r;
+        if (p.fatigue <= G.RESTED) { releasePet(p); p.state = 'idle'; p.restStage = 0; }
+        else if (f.type === 'bowl' && p.ate >= 30 && freeOf(napType(p)).length) { p.restStage = 1; goRest(p); }
+        break;
+      }
+      case 'floor':
+        p.fatigue = Math.max(0, p.fatigue - G.FLOOR_REST * recMul(p) * dt);
+        if (p.fatigue <= G.RESTED) { p.state = 'idle'; p.restStage = 0; break; }
+        p.retry -= dt;
+        if (p.retry <= 0) { p.retry = 1.5; if (freeOf(napType(p)).length || freeOf('bowl').length) goRest(p); }
+        break;
+    }
+  }
+
+  // ---------------- 客人 ----------------
+  function spawnCust() {
+    const side = Math.random() < 0.5 ? -1 : G.COLS;
+    const prefs = G.FACTIONS[S.faction].prefs;
+    let r = Math.random(), pref = 'any';
+    for (const k of ['cat', 'dog', 'any']) { r -= prefs[k]; if (r < 0) { pref = k; break; } }
+    const maxPat = G.PATIENCE * (S.faction === 'mix' ? 1.2 : 1);
+    S.custs.push({
+      id: S.nextId++, x: side, y: G.ROWS, face: side < 0 ? 1 : -1,
+      path: [{ x: G.DOOR.x, y: G.ROWS }, { x: G.DOOR.x, y: G.DOOR.y }],
+      state: 'enter', pref, pat: maxPat, maxPat, sat: 0, target: null, spot: null,
+      look: G.makeCustLook(), anim: rnd(0, 10), retry: 0, payT: 0, heartT: 0, speed: rnd(1.7, 2.2),
+    });
+  }
+
+  function releaseCust(c) {
+    const f = byId(c.target);
+    if (f) {
+      if (f.cust === c.id) f.cust = null;
+      if (f.queue) { const i = f.queue.indexOf(c.id); if (i >= 0) { f.queue.splice(i, 1); assignSpots(f); } }
+    }
+    c.target = null; c.spot = null;
+  }
+
+  function tryStation(c) {
+    const ready = S.furn.filter(f => {
+      if (f.type !== 'station' || f.cust != null) return false;
+      const p = petById(f.pet);
+      return p && p.fatigue < G.TIRED && (p.state === 'post' || p.state === 'toPost');
+    });
+    if (!ready.length) return false;
+    const liked = c.pref === 'any' ? [] : ready.filter(f => petById(f.pet).species === c.pref);
+    const r = nearest(c, liked) || nearest(c, ready);
+    if (!r) return false;
+    releaseCust(c);
+    r.f.cust = c.id; c.target = r.f.id; c.path = r.path; c.goalFn = r.goal; c.hop = null;
+    c.state = 'toStation';
+    return true;
+  }
+  function tryChair(c) {
+    const r = nearest(c, S.furn.filter(f => f.type === 'chair' && f.cust == null));
+    if (!r) return false;
+    releaseCust(c);
+    r.f.cust = c.id; c.target = r.f.id;
+    c.path = r.path; c.path.push({ x: r.f.x, y: r.f.y }); c.goalFn = r.goal; c.hop = r.f;
+    c.state = 'toChair';
+    return true;
+  }
+  function standWait(c) {
+    const t = randomFloorNear(c, 3);
+    if (t) goToTile(c, t);
+    c.state = 'wait';
+  }
+  function decide(c) { if (!tryStation(c) && !tryChair(c)) standWait(c); }
+
+  function queueSpots(f) {
+    if (spotCache[f.id]) return spotCache[f.id];
+    const dist = distMap(G.DOOR.x, G.DOOR.y);
+    const around = DIRS.map(([dx, dy]) => ({ x: f.x + dx, y: f.y + dy })).filter(t => walk(t.x, t.y) && dist[key(t.x, t.y)] != null);
+    if (!around.length) return (spotCache[f.id] = []);
+    around.sort((a, b) => dist[key(a.x, a.y)] - dist[key(b.x, b.y)]);
+    const order = [], seen = new Set([key(around[0].x, around[0].y)]), q = [around[0]];
+    for (let qi = 0; qi < q.length && order.length < 8; qi++) {
+      const t = q[qi];
+      if (!(t.x === G.DOOR.x && t.y === G.DOOR.y)) order.push(t);
+      for (const [dx, dy] of DIRS) {
+        const n = { x: t.x + dx, y: t.y + dy };
+        if (!walk(n.x, n.y) || seen.has(key(n.x, n.y))) continue;
+        seen.add(key(n.x, n.y)); q.push(n);
+      }
+    }
+    return (spotCache[f.id] = order);
+  }
+  function assignSpots(f) {
+    const spots = queueSpots(f);
+    f.queue.forEach((id, i) => {
+      const c = custById(id);
+      const s = spots[Math.min(i, spots.length - 1)];
+      if (!c || !s) return;
+      if (!c.spot || c.spot.x !== s.x || c.spot.y !== s.y) { c.spot = s; goToTile(c, s); }
+    });
+  }
+  function joinQueue(c) {
+    const cs = S.furn.filter(f => f.type === 'counter');
+    if (!cs.length) { c.state = 'seekCounter'; c.retry = 0.5; return; }
+    let best = null, bs = 1e9;
+    cs.forEach(f => { const s = f.queue.length + (petById(f.pet) ? 0 : 6); if (s < bs) { bs = s; best = f; } });
+    c.target = best.id; best.queue.push(c.id); c.state = 'queue'; c.spot = null;
+    assignSpots(best);
+  }
+
+  function leave(c) {
+    c.state = 'leave';
+    const d = G.DOOR;
+    if (Math.round(c.y) >= G.ROWS) c.path = [];
+    else goToTile(c, d);
+    c.path.push({ x: d.x, y: G.ROWS }, { x: Math.random() < 0.5 ? -1.5 : G.COLS + 0.5, y: G.ROWS });
+  }
+  function payUp(c) {
+    const sb = c.servedBy || {};
+    const match = c.pref === 'any' ? 1 : (sb.species === c.pref ? 1.25 : 0.8);
+    const mood = 0.6 + 0.6 * Math.max(0, c.pat) / c.maxPat;
+    const q = match * mood * (sb.trait === 'healing' ? 1.1 : 1);
+    const price = Math.round(G.BASE_PRICE * q * (sb.trait === 'charm' ? 1.2 : 1));
+    S.money += price; S.stats.income += price; S.stats.served++;
+    S.total.served++; S.total.income += price;
+    const stars = q >= 1.3 ? 5 : q >= 1.1 ? 4 : q >= 0.9 ? 3 : q >= 0.75 ? 2 : 1;
+    S.rep = clamp(S.rep + (stars - S.rep) * 0.05, 0.5, 5);
+    fx(c.x, c.y - 0.6, '+$' + price, '#ffd34d', true);
+    releaseCust(c);
+    leave(c);
+  }
+  function angry(c) {
+    releaseCust(c);
+    S.stats.angry++;
+    S.rep = clamp(S.rep - 0.15, 0.5, 5);
+    c.angry = true;
+    fx(c.x, c.y - 0.6, '💢', '#ff6b6b', true);
+    leave(c);
+  }
+  function drain(c, dt, mul) {
+    const cx = Math.round(c.x), cy = Math.round(c.y);
+    if (S.furn.some(f => f.type === 'plant' && Math.abs(f.x - cx) <= 1 && Math.abs(f.y - cy) <= 1)) mul *= 0.75;
+    c.pat -= dt * mul;
+  }
+
+  function custUpdate(c, dt) {
+    const arrived = move(c, dt, c.speed);
+    c.anim += dt; c.retry -= dt;
+    const f = byId(c.target);
+    switch (c.state) {
+      case 'enter': if (arrived) decide(c); break;
+      case 'wait':
+        drain(c, dt, 1);
+        if (c.retry <= 0) { c.retry = 0.4; if (!tryStation(c)) tryChair(c); }
+        break;
+      case 'toChair':
+        drain(c, dt, 0.5);
+        if (arrived) c.state = 'chair';
+        else if (c.retry <= 0) { c.retry = 0.4; tryStation(c); }
+        break;
+      case 'chair':
+        drain(c, dt, 0.5);
+        if (c.retry <= 0) { c.retry = 0.4; tryStation(c); }
+        break;
+      case 'toStation': drain(c, dt, 0.3); if (arrived) c.state = 'atStation'; break;
+      case 'atStation': {
+        drain(c, dt, 0.6);
+        const p = f && petById(f.pet);
+        if (p && p.state === 'post') { c.state = 'petting'; break; }
+        if (!p && c.retry <= 0) { c.retry = 0.5; tryStation(c); }
+        break;
+      }
+      case 'petting': {
+        const p = f && petById(f.pet);
+        if (!p || p.state !== 'post') { c.state = 'atStation'; break; }
+        c.face = f.x >= c.x ? 1 : -1;
+        if (Math.abs(f.x - c.x) < 0.1) c.face = 1;
+        c.sat += petRate(p) * dt;
+        p.fatigue = Math.min(130, p.fatigue + tireRate(p) * dt);
+        c.heartT -= dt;
+        if (c.heartT <= 0) { c.heartT = 0.7; fx((c.x + f.x) / 2 + rnd(-0.2, 0.2), (c.y + f.y) / 2 - 0.5, '♥', '#ff7aa8'); }
+        if (c.sat >= 100) {
+          c.sat = 100; c.servedBy = { species: p.species, trait: p.trait };
+          releaseCust(c); joinQueue(c);
+        }
+        break;
+      }
+      case 'seekCounter': drain(c, dt, 0.4); if (c.retry <= 0) { c.retry = 0.5; joinQueue(c); } break;
+      case 'queue':
+        drain(c, dt, 0.25);
+        if (arrived && f && f.queue[0] === c.id) {
+          const p = petById(f.pet);
+          if (p && p.state === 'post') { c.state = 'paying'; c.payT = 0; }
+        }
+        break;
+      case 'paying': {
+        const p = f && petById(f.pet);
+        if (!p || p.state !== 'post') { c.state = 'queue'; break; }
+        c.face = f.x >= c.x ? 1 : -1;
+        c.payT += dt / cashDur(p);
+        if (c.payT >= 1) { p.fatigue = Math.min(130, p.fatigue + 3 * tireMul(p)); payUp(c); }
+        break;
+      }
+      case 'leave': if (arrived) c.gone = true; break;
+    }
+    if (c.pat <= 0 && c.state !== 'leave' && c.state !== 'paying' && c.state !== 'petting') angry(c);
+  }
+
+  // ---------------- 主迴圈 ----------------
+  const spawnInterval = () => Math.max(1, 6 - S.rep * 0.8 - Math.min(S.day - 1, 8) * 0.15) * rnd(0.6, 1.4);
+
+  sim.step = function (dt) {
+    if (!S || S.paused) return;
+    S.t += dt;
+    S.spawnT -= dt;
+    if (S.spawnT <= 0) { S.spawnT = spawnInterval(); if (S.custs.length < G.MAX_CUSTS) spawnCust(); }
+    S.pets.forEach(p => petUpdate(p, dt));
+    S.custs.forEach(c => custUpdate(c, dt));
+    S.custs = S.custs.filter(c => !c.gone);
+    for (const e of G.FX) e.t += dt;
+    for (let i = G.FX.length - 1; i >= 0; i--) if (G.FX[i].t >= G.FX[i].life) G.FX.splice(i, 1);
+    if (S.t >= G.DAY_LEN) endDay();
+  };
+
+  function endDay() {
+    const wages = S.pets.reduce((a, p) => a + p.wage, 0);
+    S.money -= wages;
+    const sum = Object.assign({ day: S.day, wages, net: S.stats.income - wages, rep: S.rep, money: S.money }, S.stats);
+    S.day++; S.t = 0; S.stats = newStats();
+    rollCandidates();
+    S.paused = true;
+    G.emit('dayEnd', sum);
+  }
+
+  // ---------------- 玩家操作 ----------------
+  sim.dailyWages = () => S.pets.reduce((a, p) => a + p.wage, 0);
+
+  sim.hire = function (i) {
+    const c = S.cand[i];
+    if (!c) return 'none';
+    if (S.pets.length >= G.MAX_STAFF) return 'full';
+    if (S.money < G.hireCost(c)) return 'money';
+    S.money -= G.hireCost(c);
+    c.id = S.nextId++;
+    S.pets.push(initPet(c));
+    S.cand.splice(i, 1);
+    return 'ok';
+  };
+  sim.fire = function (id) {
+    const p = petById(id);
+    if (!p) return;
+    releasePet(p);
+    S.pets = S.pets.filter(q => q !== p);
+  };
+  sim.setRole = function (id, role) { const p = petById(id); if (p) p.role = role; };
+  sim.reroll = function () {
+    if (S.money < G.REROLL_COST) return 'money';
+    S.money -= G.REROLL_COST;
+    rollCandidates();
+    return 'ok';
+  };
+
+  // 新家具會不會把走道堵死：店內所有空地都要從門口走得到，每個家具（盆栽除外）旁邊都要有走得到的格子
+  function layoutOk(bx, by, btype) {
+    const blocked = (x, y) => !inside(x, y) || grid[y][x] || (x === bx && y === by);
+    const seen = new Set([key(G.DOOR.x, G.DOOR.y)]), q = [[G.DOOR.x, G.DOOR.y]];
+    for (let qi = 0; qi < q.length; qi++) {
+      const [x, y] = q[qi];
+      for (const [dx, dy] of DIRS) {
+        const nx = x + dx, ny = y + dy;
+        if (blocked(nx, ny) || seen.has(key(nx, ny))) continue;
+        seen.add(key(nx, ny)); q.push([nx, ny]);
+      }
+    }
+    let free = 0;
+    for (let y = 0; y < G.ROWS; y++) for (let x = 0; x < G.COLS; x++) if (!blocked(x, y)) free++;
+    if (seen.size !== free) return false;
+    const all = S.furn.map(f => ({ x: f.x, y: f.y, type: f.type })).concat([{ x: bx, y: by, type: btype }]);
+    return all.every(f => f.type === 'plant' || DIRS.some(([dx, dy]) => seen.has(key(f.x + dx, f.y + dy)) && !blocked(f.x + dx, f.y + dy)));
+  }
+  const agentOn = (x, y) => S.pets.concat(S.custs).some(a => Math.round(a.x) === x && Math.round(a.y) === y);
+
+  sim.canPlace = function (type, x, y) {
+    if (!inside(x, y)) return 'out';
+    if (grid[y][x]) return 'occupied';
+    if (x === G.DOOR.x && y === G.DOOR.y) return 'door';
+    if (agentOn(x, y)) return 'agent';
+    if (!layoutOk(x, y, type)) return 'block';
+    if (S.money < G.FURN[type].cost) return 'money';
+    return 'ok';
+  };
+  function relayout() {
+    rebuildGrid();
+    // 路徑被新家具擋到的人重新找路
+    S.pets.concat(S.custs).forEach(a => {
+      if (a.state === 'leave') { if (Math.round(a.y) < G.ROWS) leave(a); return; }
+      if (!a.path || !a.path.length || !a.goalFn) return;
+      const body = a.hop ? a.path.slice(0, -1) : a.path;
+      if (body.some(t => inside(t.x, t.y) && grid[t.y][t.x])) goTo(a, a.goalFn, a.hop);
+    });
+    S.furn.filter(f => f.type === 'counter').forEach(assignSpots);
+  }
+  sim.place = function (type, x, y) {
+    const r = sim.canPlace(type, x, y);
+    if (r !== 'ok') return r;
+    S.money -= G.FURN[type].cost;
+    addFurn(type, x, y);
+    relayout();
+    return 'ok';
+  };
+  sim.remove = function (x, y) {
+    const f = sim.furnAt(x, y);
+    if (!f) return 'none';
+    const inUse = f.pet != null || f.cust != null || (f.queue && f.queue.length) ||
+      S.pets.concat(S.custs).some(a => a.target === f.id);
+    if (inUse) return 'busy';
+    S.money += Math.floor(G.FURN[f.type].cost / 2);
+    S.furn = S.furn.filter(q => q !== f);
+    relayout();
+    return 'ok';
+  };
+
+  // 店長提醒
+  sim.warnings = function () {
+    const w = [], has = t => S.furn.some(f => f.type === t);
+    const cats = S.pets.some(p => p.species === 'cat'), dogs = S.pets.some(p => p.species === 'dog');
+    if (!has('station')) w.push('沒有吸貓擼狗台，客人沒地方摸');
+    if (!has('counter')) w.push('沒有結帳櫃檯，客人沒辦法付錢');
+    if (!S.pets.some(p => p.role === 'service')) w.push('沒有負責「服務」的貓狗');
+    if (!S.pets.some(p => p.role === 'cashier')) w.push('沒有負責「結帳」的貓狗');
+    if (cats && !has('tower')) w.push('沒有貓跳台：貓咪累了只能趴地上，恢復很慢');
+    if (dogs && !has('dogbed')) w.push('沒有狗狗睡墊：狗狗累了只能趴地上，恢復很慢');
+    if (!has('bowl')) w.push('沒有飼料碗');
+    if (!has('chair')) w.push('沒有等待椅，客人站著等耐心掉很快');
+    const st = S.furn.filter(f => f.type === 'station').length, sv = S.pets.filter(p => p.role === 'service').length;
+    if (st > sv) w.push(`台子 ${st} 張，但服務的貓狗只有 ${sv} 隻`);
+    if (S.pets.some(p => p.state === 'floor')) w.push('有貓狗累趴在地上（休息家具不夠）');
+    return w;
+  };
+})();
