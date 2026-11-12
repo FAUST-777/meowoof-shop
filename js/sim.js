@@ -126,7 +126,8 @@
   sim.petRate = petRate; sim.cashDur = cashDur;
 
   // ---------------- 新遊戲 / 存讀檔 ----------------
-  const newStats = () => ({ served: 0, angry: 0, income: 0 });
+  const newStats = () => ({ served: 0, angry: 0, income: 0, spent: 0 });
+  const newTotal = () => ({ served: 0, income: 0, spent: 0, wages: 0 });
 
   function initPet(p) {
     p.x = G.DOOR.x; p.y = G.DOOR.y; p.path = []; p.state = 'idle'; p.target = null;
@@ -148,7 +149,7 @@
   sim.newGame = function (faction) {
     S = {
       v: 1, faction, money: G.START_MONEY, day: 1, t: 0, rep: 2.5, furn: [], pets: [], custs: [], cand: [],
-      nextId: 1, spawnT: 1.5, stats: newStats(), total: { served: 0, income: 0 }, paused: false,
+      nextId: 1, spawnT: 1.5, stats: newStats(), total: newTotal(), hist: [], paused: false,
     };
     G.START_LAYOUT[faction].forEach(([type, x, y]) => addFurn(type, x, y));
     rebuildGrid();
@@ -170,7 +171,8 @@
     return JSON.stringify(o);
   };
   sim.load = function (data) {
-    S = Object.assign({ cand: [], stats: newStats(), total: { served: 0, income: 0 } }, data);
+    S = Object.assign({ cand: [], hist: [] }, data);
+    S.stats = Object.assign(newStats(), data.stats); S.total = Object.assign(newTotal(), data.total);
     S.custs = []; S.paused = false;
     S.furn.forEach(f => { f.pet = null; f.cust = null; if (f.type === 'counter') f.queue = []; });
     S.pets.forEach(initPet);
@@ -240,7 +242,7 @@
       case 'post':
         if (!f) { p.state = 'idle'; break; }
         if (postBusy(f)) break;
-        if (p.fatigue >= G.TIRED) { p.restStage = 0; p.ate = 0; goRest(p); fx(p.x, p.y - 0.4, '好累…', '#ffd0d0'); break; }
+        if (p.fatigue >= G.TIRED) { p.restStage = 0; p.ate = 0; goRest(p); fx(p.x, p.y - 0.4, 'sweat'); break; }
         if (f.type !== postKind(p)) { releasePet(p); p.state = 'idle'; }
         break;
       case 'toRest': if (arrived) p.state = 'rest'; break;
@@ -369,7 +371,7 @@
     S.total.served++; S.total.income += price;
     const stars = q >= 1.3 ? 5 : q >= 1.1 ? 4 : q >= 0.9 ? 3 : q >= 0.75 ? 2 : 1;
     S.rep = clamp(S.rep + (stars - S.rep) * 0.05, 0.5, 5);
-    fx(c.x, c.y - 0.6, '+$' + price, '#ffd34d', true);
+    fx(c.x, c.y - 0.3, '+$' + price, '#ffd34d', true);
     releaseCust(c);
     leave(c);
   }
@@ -378,7 +380,7 @@
     S.stats.angry++;
     S.rep = clamp(S.rep - 0.15, 0.5, 5);
     c.angry = true;
-    fx(c.x, c.y - 0.6, '💢', '#ff6b6b', true);
+    fx(c.x, c.y - 0.3, 'anger');
     leave(c);
   }
   function drain(c, dt, mul) {
@@ -421,7 +423,7 @@
         c.sat += petRate(p) * dt;
         p.fatigue = Math.min(130, p.fatigue + tireRate(p) * dt);
         c.heartT -= dt;
-        if (c.heartT <= 0) { c.heartT = 0.7; fx((c.x + f.x) / 2 + rnd(-0.2, 0.2), (c.y + f.y) / 2 - 0.5, '♥', '#ff7aa8'); }
+        if (c.heartT <= 0) { c.heartT = 0.7; fx((c.x + f.x) / 2 + rnd(-0.2, 0.2), (c.y + f.y) / 2 - 0.3, 'heart'); }
         if (c.sat >= 100) {
           c.sat = 100; c.servedBy = { species: p.species, trait: p.trait };
           releaseCust(c); joinQueue(c);
@@ -467,8 +469,11 @@
 
   function endDay() {
     const wages = S.pets.reduce((a, p) => a + p.wage, 0);
-    S.money -= wages;
-    const sum = Object.assign({ day: S.day, wages, net: S.stats.income - wages, rep: S.rep, money: S.money }, S.stats);
+    S.money -= wages; S.total.wages += wages;
+    const st = S.stats;
+    const rec = { day: S.day, income: st.income, wages, spent: st.spent, served: st.served, angry: st.angry, op: st.income - wages, net: st.income - wages - st.spent };
+    S.hist.push(rec); if (S.hist.length > 30) S.hist.shift();
+    const sum = Object.assign({ rep: S.rep, money: S.money, avg: sim.metrics().avgOp }, rec);
     S.day++; S.t = 0; S.stats = newStats();
     rollCandidates();
     S.paused = true;
@@ -477,13 +482,35 @@
 
   // ---------------- 玩家操作 ----------------
   sim.dailyWages = () => S.pets.reduce((a, p) => a + p.wage, 0);
+  function spend(n) { S.money -= n; S.stats.spent += n; S.total.spent += n; }
+
+  // 四角數據
+  sim.metrics = function () {
+    const h = S.hist.slice(-7), last = S.hist[S.hist.length - 1];
+    const waiting = S.custs.filter(c => ['wait', 'chair', 'toChair', 'atStation'].includes(c.state)).length;
+    const queued = S.custs.filter(c => c.state === 'queue' || c.state === 'paying').length;
+    const wages = sim.dailyWages();
+    return {
+      money: S.money, income: S.stats.income, spent: S.stats.spent,
+      estNet: S.stats.income - S.stats.spent - wages,
+      wages, staff: S.pets.length,
+      furnValue: S.furn.reduce((a, f) => a + G.FURN[f.type].cost, 0),
+      totalCost: S.total.spent + S.total.wages,
+      avgOp: h.length ? Math.round(h.reduce((a, r) => a + r.op, 0) / h.length) : null,
+      lastNet: last ? last.net : null,
+      avgTicket: S.total.served ? Math.round(S.total.income / S.total.served) : null,
+      totalIncome: S.total.income,
+      rep: S.rep, custs: S.custs.filter(c => c.state !== 'leave').length, waiting, queued,
+      served: S.stats.served, angry: S.stats.angry,
+    };
+  };
 
   sim.hire = function (i) {
     const c = S.cand[i];
     if (!c) return 'none';
     if (S.pets.length >= G.MAX_STAFF) return 'full';
     if (S.money < G.hireCost(c)) return 'money';
-    S.money -= G.hireCost(c);
+    spend(G.hireCost(c));
     c.id = S.nextId++;
     S.pets.push(initPet(c));
     S.cand.splice(i, 1);
@@ -498,7 +525,7 @@
   sim.setRole = function (id, role) { const p = petById(id); if (p) p.role = role; };
   sim.reroll = function () {
     if (S.money < G.REROLL_COST) return 'money';
-    S.money -= G.REROLL_COST;
+    spend(G.REROLL_COST);
     rollCandidates();
     return 'ok';
   };
@@ -546,7 +573,7 @@
   sim.place = function (type, x, y) {
     const r = sim.canPlace(type, x, y);
     if (r !== 'ok') return r;
-    S.money -= G.FURN[type].cost;
+    spend(G.FURN[type].cost);
     addFurn(type, x, y);
     relayout();
     return 'ok';
@@ -557,7 +584,7 @@
     const inUse = f.pet != null || f.cust != null || (f.queue && f.queue.length) ||
       S.pets.concat(S.custs).some(a => a.target === f.id);
     if (inUse) return 'busy';
-    S.money += Math.floor(G.FURN[f.type].cost / 2);
+    spend(-Math.floor(G.FURN[f.type].cost / 2));
     S.furn = S.furn.filter(q => q !== f);
     relayout();
     return 'ok';

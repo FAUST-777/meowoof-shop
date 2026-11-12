@@ -1,10 +1,11 @@
-// 介面：HUD、側欄分頁、建造、聘用、存檔、主迴圈
+// 介面：HUD、四角數據、側欄分頁、建造、聘用、存檔、主迴圈
 (function () {
   const G = window.G, D = G.DRAW;
   const $ = s => document.querySelector(s);
   const UI = G.UI = { tab: 'shop', tool: null, speed: 1, sel: null };
   const SAVE_KEY = 'meowoof-save-v1';
   let modalOpen = false, fireArm = null, resetArm = false, toastT = null;
+  const ic = (name, s) => `<img class="pxi" src="${D.iconURL(name, s || 2)}" alt="">`;
 
   // ---------------- 存檔 ----------------
   function save() { try { if (G.S && !UI.noSave) localStorage.setItem(SAVE_KEY, G.sim.serialize()); } catch (e) { /* 無痕模式等 */ } }
@@ -21,34 +22,38 @@
   // ---------------- Modal ----------------
   function modal(html) { $('#modalBody').innerHTML = html; $('#modal').hidden = false; modalOpen = true; }
   function closeModal() { $('#modal').hidden = true; modalOpen = false; }
+  const FICON = { meow: 'cat', woof: 'dog', mix: 'paw' };
 
   function showStart() {
     const cards = Object.keys(G.FACTIONS).map(k => {
       const f = G.FACTIONS[k];
-      return `<button class="fcard" data-faction="${k}"><span class="ficon">${f.icon}</span><b>${f.name}</b><small>${f.desc}</small></button>`;
+      return `<button class="fcard" data-faction="${k}">${ic(FICON[k], 5)}<b>${f.name}</b><small>${f.desc}</small></button>`;
     }).join('');
-    modal(`<h2>🛸 喵汪星人吸貓擼狗店</h2>
+    modal(`<h2>喵汪星人吸貓擼狗店</h2>
       <p class="lead">貓星人和狗星人降落地球，發現地球人超愛摸毛……<br>那就開一間「吸貓擼狗店」賺地球幣吧！</p>
       <h3>選擇你的陣營</h3><div class="fgrid">${cards}</div>`);
   }
+  const money = v => (v < 0 ? '-$' : '$') + Math.abs(v);
   function showDayEnd(s) {
-    const stars = '★'.repeat(Math.round(s.rep)) + '☆'.repeat(5 - Math.round(s.rep));
-    modal(`<h2>🌙 第 ${s.day} 天打烊</h2>
+    const r = Math.round(s.rep);
+    modal(`<h2>第 ${s.day} 天打烊</h2>
       <div class="sumgrid">
         <div>服務客人</div><b>${s.served} 組</b>
         <div>生氣離開</div><b class="${s.angry ? 'bad' : ''}">${s.angry} 組</b>
         <div>營業收入</div><b>$${s.income}</b>
         <div>貓狗薪水</div><b class="bad">-$${s.wages}</b>
-        <div>今日淨利</div><b class="${s.net < 0 ? 'bad' : 'good'}">${s.net < 0 ? '-' : '+'}$${Math.abs(s.net)}</b>
-        <div>店鋪評價</div><b class="stars">${stars} ${s.rep.toFixed(1)}</b>
-        <div>手上現金</div><b>$${s.money}</b>
+        <div>家具／招募</div><b class="${s.spent > 0 ? 'bad' : ''}">${s.spent > 0 ? '-' : ''}$${Math.abs(s.spent)}</b>
+        <div>今日淨利</div><b class="${s.net < 0 ? 'bad' : 'good'}">${money(s.net)}</b>
+        <div>日均營業利潤</div><b>${s.avg == null ? '—' : money(s.avg)}</b>
+        <div>店鋪評價</div><b class="stars">${'★'.repeat(r)}${'☆'.repeat(5 - r)} ${s.rep.toFixed(1)}</b>
+        <div>手上現金</div><b>${money(s.money)}</b>
       </div>
       ${s.money < 0 ? '<p class="bad">現金是負的！先解僱幾隻或賣掉家具撐一下。</p>' : ''}
       <p class="hint">招募區換了一批新面孔，可以去看看。</p>
-      <button class="big" data-nextday>開始第 ${s.day + 1} 天 ☀️</button>`);
+      <button class="big" data-nextday>開始第 ${s.day + 1} 天</button>`);
   }
 
-  // ---------------- HUD ----------------
+  // ---------------- HUD 與四角數據 ----------------
   function hud() {
     const S = G.S; if (!S) return;
     $('#hMoney').textContent = S.money;
@@ -57,6 +62,16 @@
     $('#hDayBar').style.width = Math.min(100, S.t / G.DAY_LEN * 100) + '%';
     $('#hRep').textContent = S.rep.toFixed(1);
     document.querySelectorAll('[data-speed]').forEach(b => b.classList.toggle('on', +b.dataset.speed === UI.speed));
+  }
+  function corners() {
+    if (!G.S) return;
+    const m = G.sim.metrics(), na = v => (v == null ? '—' : money(v));
+    const row = (k, v, cls) => `<div><span>${k}</span><b class="${cls || ''}">${v}</b></div>`;
+    const set = (id, html) => { const el = $('#' + id); if (el && el.innerHTML !== html) el.innerHTML = html; };
+    set('cTL', `<h4>${ic('coin')}金流</h4>${row('現金', money(m.money), m.money < 0 ? 'bad' : '')}${row('今日收入', '+$' + m.income, 'good')}${row('今日支出', money(-m.spent), m.spent > 0 ? 'bad' : '')}${row('預估淨利', money(m.estNet), m.estNet < 0 ? 'bad' : 'good')}`);
+    set('cTR', `<h4>${ic('box')}成本</h4>${row('每日薪水', '$' + m.wages)}${row('員工', m.staff + ' / ' + G.MAX_STAFF + ' 隻')}${row('家具資產', '$' + m.furnValue)}${row('累計支出', '$' + m.totalCost)}`);
+    set('cBL', `<h4>${ic('chart')}營運</h4>${row('日均賺', na(m.avgOp), m.avgOp < 0 ? 'bad' : 'good')}${row('昨日淨利', na(m.lastNet), m.lastNet < 0 ? 'bad' : '')}${row('平均客單', na(m.avgTicket))}${row('累計收入', '$' + m.totalIncome)}`);
+    set('cBR', `<h4>${ic('shop')}店況</h4>${row('評價', ic('star', 1) + ' ' + m.rep.toFixed(1))}${row('店內客人', m.custs + ' 人')}${row('等待／排隊', m.waiting + '／' + m.queued)}${row('今日服務', m.served + ' 組' + (m.angry ? `（氣走 ${m.angry}）` : ''), m.angry ? 'warn' : '')}`);
   }
 
   // ---------------- 分頁 ----------------
@@ -68,15 +83,15 @@
       case 'toPost': return '前往崗位';
       case 'post':
         if (!f) return '—';
-        if (f.type === 'station') { const c = G.sim.custById(f.cust); return c && c.state === 'petting' ? '給摸中 ♥' : '等客人'; }
-        { const c = G.sim.custById(f.queue && f.queue[0]); return c && c.state === 'paying' ? '收銀中 💳' : '等結帳'; }
+        if (f.type === 'station') { const c = G.sim.custById(f.cust); return c && c.state === 'petting' ? '給摸中' : '等客人'; }
+        { const c = G.sim.custById(f.queue && f.queue[0]); return c && c.state === 'paying' ? '收銀中' : '等結帳'; }
       case 'toRest': return '累了，去休息';
-      case 'rest': return f ? ({ bowl: '吃飯中 🍖', tower: '玩跳台 🧶', dogbed: '睡覺中 💤' }[f.type] || '休息') : '休息';
-      case 'floor': return '累趴在地上 😩（缺休息家具）';
+      case 'rest': return f ? ({ bowl: '吃飯中', tower: '玩跳台', dogbed: '睡覺中' }[f.type] || '休息') : '休息';
+      case 'floor': return '累趴在地上（缺休息家具）';
     }
     return p.state;
   };
-  const dots = n => '●'.repeat(n) + '<i>' + '●'.repeat(5 - n) + '</i>';
+  const dots = n => '■'.repeat(n) + '<i>' + '■'.repeat(5 - n) + '</i>';
   const sp = s => (s === 'cat' ? '貓星人' : '狗星人');
 
   function statsHtml(p) {
@@ -85,34 +100,26 @@
   function traitHtml(p) {
     if (!p.trait) return '<span class="trait none">無特技</span>';
     const t = G.TRAITS[p.trait];
-    return `<span class="trait ${p.trait === 'lazy' ? 'meh' : ''}">✨${t.name}<small>${t.desc}</small></span>`;
+    return `<span class="trait ${p.trait === 'lazy' ? 'meh' : ''}">${t.name}<small>${t.desc}</small></span>`;
   }
 
   function shopTab() {
     const f = G.FACTIONS[G.S.faction];
-    return `<section class="card"><h3>今日營業</h3>
-        <div class="kv"><span>服務客人</span><b id="sServed"></b><span>生氣離開</span><b id="sAngry"></b>
-        <span>今日收入</span><b id="sIncome"></b><span>店內客人</span><b id="sCusts"></b>
-        <span>每日薪水</span><b id="sWages"></b><span>累計服務</span><b id="sTotal"></b></div></section>
-      <section class="card"><h3>店長提醒</h3><ul class="warns" id="warns"></ul></section>
+    return `<section class="card"><h3>店長提醒</h3><ul class="warns" id="warns"></ul></section>
       <section class="card"><h3>怎麼玩</h3><ul class="how">
         <li>客人進門 → 找有貓狗的<b>吸貓擼狗台</b>摸摸 → 滿意度滿了去<b>櫃檯</b>結帳。</li>
         <li>沒台子時客人會坐<b>等待椅</b>，耐心沒了就生氣離開、扣評價。</li>
         <li>貓狗摸久了會累，會自己去<b>飼料碗</b>吃飯，再去<b>貓跳台／狗狗睡墊</b>休息。</li>
-        <li>客人頭上 🐱/🐶 是偏好，被喜歡的種族摸收入 +25%，不合 -20%。</li>
-        <li>天線<span style="color:#ff6fae">粉色</span>＝服務、<span style="color:#1fae5b">綠色</span>＝結帳，在「員工」切換。</li>
-        <li>評價越高，客人來得越多。每天打烊付薪水。</li></ul></section>
-      <section class="card"><h3>${f.icon} ${f.name}</h3><p class="muted">${f.desc}</p>
+        <li>客人頭上 ${ic('cat', 1)}／${ic('dog', 1)} 是偏好，被喜歡的種族摸收入 +25%，不合 -20%。</li>
+        <li>項圈<b style="color:#ff4f9a">粉色</b>＝服務、<b style="color:#1fae5b">綠色</b>＝結帳，在「員工」切換。</li>
+        <li>畫面四角是經營數據；評價越高客人越多，每天打烊付薪水。</li></ul></section>
+      <section class="card"><h3>${ic(FICON[G.S.faction])} ${f.name}</h3><p class="muted">${f.desc}</p>
         <button class="danger" data-reset>${resetArm ? '確定要重新開店？（存檔會清掉）' : '重新開店'}</button></section>`;
   }
   function updShop() {
-    const S = G.S;
-    const set = (id, v) => { const el = $('#' + id); if (el) el.textContent = v; };
-    set('sServed', S.stats.served + ' 組'); set('sAngry', S.stats.angry + ' 組'); set('sIncome', '$' + S.stats.income);
-    set('sCusts', S.custs.length + ' 人'); set('sWages', '$' + G.sim.dailyWages()); set('sTotal', S.total.served + ' 組');
     const w = G.sim.warnings(), el = $('#warns');
     if (el) {
-      const html = w.length ? w.map(x => `<li>⚠️ ${x}</li>`).join('') : '<li class="ok">✅ 一切順利！</li>';
+      const html = w.length ? w.map(x => `<li>${x}</li>`).join('') : '<li class="ok">一切順利！</li>';
       if (el.innerHTML !== html) el.innerHTML = html;
     }
   }
@@ -120,12 +127,12 @@
   function buildTab() {
     const btns = G.BUILD_ORDER.map(t => {
       const f = G.FURN[t];
-      return `<button class="bitem ${UI.tool === t ? 'on' : ''}" data-tool="${t}"><img src="${D.furnIcon(t)}" alt=""><b>${f.name}</b><span>$${f.cost}</span><small>${f.desc}</small></button>`;
+      return `<button class="bitem ${UI.tool === t ? 'on' : ''}" data-tool="${t}"><img class="pxi" src="${D.furnIcon(t)}" alt=""><b>${f.name}</b><span>$${f.cost}</span><small>${f.desc}</small></button>`;
     }).join('');
     return `<section class="card"><h3>擺家具</h3><p class="muted">選一個家具，再點店裡的格子放下。不能把走道堵死、不能擋門口。</p>
       <div class="bgrid">${btns}</div>
-      <div class="brow"><button class="${UI.tool === 'remove' ? 'on' : ''}" data-tool="remove">🧹 拆除（退一半錢）</button>
-      <button data-tool="">✋ 取消</button></div></section>`;
+      <div class="brow"><button class="${UI.tool === 'remove' ? 'on' : ''}" data-tool="remove">拆除（退一半錢）</button>
+      <button data-tool="">取消</button></div></section>`;
   }
 
   function staffTab() {
@@ -133,12 +140,12 @@
     if (!S.pets.length) return '<section class="card"><p class="muted">店裡沒有員工，去「招募」聘幾隻吧！</p></section>';
     return `<p class="muted pad">共 ${S.pets.length}/${G.MAX_STAFF} 隻，每日薪水 $${G.sim.dailyWages()}。點店裡的貓狗也能選到牠。</p>` + S.pets.map(p => `
       <section class="card pcard ${UI.sel === p.id ? 'sel' : ''}" data-pid="${p.id}">
-        <div class="phead"><img src="${D.petIcon(p)}" alt=""><div><b>${p.name}</b> <span class="chip">${sp(p.species)}</span> ${traitHtml(p)}
+        <div class="phead"><img class="pxi" src="${D.petIcon(p)}" alt=""><div><b>${p.name}</b> <span class="chip">${sp(p.species)}</span> ${traitHtml(p)}
           <div class="pstate" data-st="${p.id}">${stateText(p)}</div></div></div>
         ${statsHtml(p)}
         <div class="fat"><span>疲勞</span><div class="fbar"><i data-fat="${p.id}"></i></div></div>
         <div class="prow">
-          <div class="seg"><button class="${p.role === 'service' ? 'on' : ''}" data-role="service" data-id="${p.id}">♥ 服務</button><button class="${p.role === 'cashier' ? 'on' : ''}" data-role="cashier" data-id="${p.id}">💳 結帳</button></div>
+          <div class="seg"><button class="${p.role === 'service' ? 'on' : ''}" data-role="service" data-id="${p.id}">服務</button><button class="${p.role === 'cashier' ? 'on' : ''}" data-role="cashier" data-id="${p.id}">結帳</button></div>
           <span class="wage">$${p.wage}/天</span>
           <button class="danger sm" data-fire="${p.id}">${fireArm === p.id ? '確定解僱？' : '解僱'}</button>
         </div>
@@ -156,23 +163,23 @@
     const S = G.S;
     const cards = S.cand.map((p, i) => `
       <section class="card pcard">
-        <div class="phead"><img src="${D.petIcon(p)}" alt=""><div><b>${p.name}</b> <span class="chip">${sp(p.species)}</span> ${traitHtml(p)}
+        <div class="phead"><img class="pxi" src="${D.petIcon(Object.assign({}, p, { role: p.role }))}" alt=""><div><b>${p.name}</b> <span class="chip">${sp(p.species)}</span> ${traitHtml(p)}
           <div class="muted">建議：${p.stats.cash > p.stats.pet ? '結帳' : '服務'}</div></div></div>
         ${statsHtml(p)}
         <div class="prow"><span class="wage">薪水 $${p.wage}/天</span>
           <button class="primary" data-hire="${i}">聘用 $${G.hireCost(p)}</button></div>
       </section>`).join('') || '<section class="card"><p class="muted">今天的應徵者都被你聘走了。</p></section>';
     return `<div class="pad hirebar"><span class="muted">每天打烊會換一批新面孔。簽約金＝3 天薪水。</span>
-      <button data-reroll>🔄 換一批 $${G.REROLL_COST}</button></div>${cards}`;
+      <button data-reroll>換一批 $${G.REROLL_COST}</button></div>${cards}`;
   }
 
   function renderPanel() {
     document.querySelectorAll('[data-tab]').forEach(b => b.classList.toggle('on', b.dataset.tab === UI.tab));
-    const el = $('#tabBody');
-    el.innerHTML = { shop: shopTab, build: buildTab, staff: staffTab, hire: hireTab }[UI.tab]();
+    $('#tabBody').innerHTML = { shop: shopTab, build: buildTab, staff: staffTab, hire: hireTab }[UI.tab]();
     dynUpdate();
   }
   function dynUpdate() {
+    corners();
     if (UI.tab === 'shop') updShop();
     if (UI.tab === 'staff') updStaff();
   }
@@ -216,8 +223,8 @@
     }
   }
 
-  function tileOf(e) { const w = D.toWorld(e.clientX, e.clientY); return { x: Math.round(w.x), y: Math.round(w.y), wx: w.x, wy: w.y }; }
-  function onCanvasDown(e) {
+  function tileOf(e) { const w = D.toWorld(e.clientX, e.clientY); return { x: Math.round(w.x), y: Math.round(w.y) }; }
+  function onCanvasClick(e) {
     if (!G.S || modalOpen) return;
     const t = tileOf(e);
     if (UI.tool === 'remove') {
@@ -245,9 +252,14 @@
   function fitStage() {
     const st = $('#stage'), mobile = window.innerWidth <= 820;
     st.classList.toggle('mobile', mobile);
-    st.style.height = '';
-    const r = D.layout(mobile);
-    if (mobile) { st.style.height = Math.round(r.H + 8) + 'px'; st.scrollLeft = (r.W + 8 - st.clientWidth) / 2; }
+    // 手機：四角數據搬到畫面下方；桌機：放回畫面四角
+    const home = mobile ? $('#cgrid') : $('#board');
+    ['cTL', 'cTR', 'cBL', 'cBR'].forEach(id => { const el = $('#' + id); if (el.parentNode !== home) home.appendChild(el); });
+    const r = D.layout(st.clientWidth - 8, st.clientHeight - 8, mobile);
+    const bd = $('#board');
+    bd.style.width = r.cssW + 'px'; bd.style.height = r.cssH + 'px';
+    bd.style.setProperty('--u', r.unit + 'px');
+    if (mobile) { const sc = $('#boardScroll'); sc.scrollLeft = (sc.scrollWidth - sc.clientWidth) / 2; }
   }
 
   // ---------------- 主迴圈 ----------------
@@ -270,7 +282,7 @@
     document.addEventListener('click', onClick);
     const cv = $('#cv');
     D.init(cv);
-    cv.addEventListener('click', onCanvasDown); // 用 click：手機滑動畫面時不會誤觸
+    cv.addEventListener('click', onCanvasClick); // 用 click：手機滑動畫面時不會誤觸
     cv.addEventListener('pointermove', onCanvasMove);
     cv.addEventListener('pointerleave', () => { if (UI.tool) D.hover = null; });
     window.addEventListener('resize', fitStage);
@@ -278,6 +290,7 @@
     window.addEventListener('beforeunload', save);
     document.addEventListener('visibilitychange', () => { if (document.hidden) save(); });
     G.on('dayEnd', s => { save(); showDayEnd(s); });
+    $('#hCoin').src = D.iconURL('coin', 2); $('#hStar').src = D.iconURL('star', 2);
     fitStage();
     if (loadSave()) renderPanel();
     else showStart();

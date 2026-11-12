@@ -1,24 +1,31 @@
-// 畫面：等角（斜 45 度）視角，全部用 Canvas 程式繪製（不用外部圖片）
+// 畫面：2D 等角像素風。
+// 全部先畫在低解析度的「像素畫布」，每個物件畫完再量化成少數顏色、去掉半透明邊（pixelize），
+// 最後整數倍放大、不做平滑，得到銳利的像素點。不用任何外部圖片。
 (function () {
   const G = window.G;
   const D = G.DRAW = {};
-  let cv, ctx, W = 0, H = 0, dpr = 1;
-  // V = 等角投影參數：hw 半格寬、hh 半格高、zu 一單位高度的像素、ox/oy 格子 (0,0) 角落的位置
-  let V = { hw: 30, hh: 15, zu: 36, ox: 0, oy: 0 };
-  let T = 34; // 角色尺寸基準（跟格子大小連動）
-  const OUT = '#3b2a35', EDGE = 'rgba(60,40,70,.55)';
+  const HW = 20;                                   // 半格寬（像素）：一格 40×20
+  let V = { hw: HW, hh: HW / 2, zu: HW * 1.2, ox: 0, oy: 0 };
+  const T = HW * 1.4;                              // 角色尺寸基準
+  const WH = 2.2, CAP = 0.25, GLASS_H = 0.42;      // 牆高、牆厚、前方玻璃牆高
+  const OUT = '#3b2a35', EYE = '#1a1020';
   const FONT = '"PingFang TC","Noto Sans TC","Microsoft JhengHei",sans-serif';
-  const WH = 2.2, CAP = 0.25; // 牆高、牆厚
+  let cv, vctx, buf, bctx, ctx, AW = 0, AH = 0, K = 2;
+  let roomC = null, roomKey = '', stars = [], signs = [];
+  let SHADOW = false;
   D.hover = null; // { x, y, type, ok }
 
-  // ---- 色彩與圖形小工具 ----
+  // ---------------- 小工具 ----------------
+  const mk = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
+  const R = Math.round;
   function shade(hex, amt) {
     const n = parseInt(hex.slice(1), 16);
     let r = n >> 16, g = (n >> 8) & 255, b = n & 255;
     const t = amt < 0 ? 0 : 255, k = Math.abs(amt);
-    r = Math.round(r + (t - r) * k); g = Math.round(g + (t - g) * k); b = Math.round(b + (t - b) * k);
+    r = R(r + (t - r) * k); g = R(g + (t - g) * k); b = R(b + (t - b) * k);
     return '#' + ((1 << 24) | (r << 16) | (g << 8) | b).toString(16).slice(1);
   }
+  const hexRgb = h => { const n = parseInt(h.slice(1), 16); return [n >> 16, (n >> 8) & 255, n & 255]; };
   function rr(c, x, y, w, h, r) {
     c.beginPath();
     c.moveTo(x + r, y); c.arcTo(x + w, y, x + w, y + h, r); c.arcTo(x + w, y + h, x, y + h, r);
@@ -27,174 +34,231 @@
   function ell(c, x, y, rx, ry, rot) { c.beginPath(); c.ellipse(x, y, Math.max(0.1, rx), Math.max(0.1, ry), rot || 0, 0, Math.PI * 2); }
   function fs(c, fill, lw) { c.fillStyle = fill; c.fill(); if (lw) { c.lineWidth = lw; c.strokeStyle = OUT; c.stroke(); } }
 
-  // 世界座標（格子角落座標 x,y，高度 z）→ 螢幕
+  // 像素化：透明度二值化、顏色量化成畫面裡最常見的 k 色（加上 keep 指定色）、可選外框
+  function pixelize(c, o) {
+    o = o || {};
+    const x = c.getContext('2d'), w = c.width, h = c.height;
+    const im = x.getImageData(0, 0, w, h), d = im.data;
+    const bins = new Map();
+    for (let i = 0; i < d.length; i += 4) {
+      let a = d[i + 3];
+      a = o.soft ? (a < 40 ? 0 : a < 200 ? 130 : 255) : (a < 110 ? 0 : 255);
+      d[i + 3] = a;
+      if (!a) continue;
+      const k = ((d[i] >> 3) << 10) | ((d[i + 1] >> 3) << 5) | (d[i + 2] >> 3);
+      const b = bins.get(k);
+      if (b) { b[0] += d[i]; b[1] += d[i + 1]; b[2] += d[i + 2]; b[3]++; } else bins.set(k, [d[i], d[i + 1], d[i + 2], 1]);
+    }
+    const pal = [...bins.values()].sort((a, b) => b[3] - a[3]).slice(0, o.k || 12).map(b => [b[0] / b[3], b[1] / b[3], b[2] / b[3]].map(R));
+    (o.keep || []).forEach(hx => pal.push(hexRgb(hx)));
+    const memo = new Map();
+    for (let i = 0; i < d.length; i += 4) {
+      if (!d[i + 3]) continue;
+      const k = (d[i] << 16) | (d[i + 1] << 8) | d[i + 2];
+      let best = memo.get(k);
+      if (!best) {
+        let bd = 1e9;
+        for (const p of pal) { const e = (p[0] - d[i]) ** 2 * 2 + (p[1] - d[i + 1]) ** 2 * 3 + (p[2] - d[i + 2]) ** 2; if (e < bd) { bd = e; best = p; } }
+        memo.set(k, best);
+      }
+      d[i] = best[0]; d[i + 1] = best[1]; d[i + 2] = best[2];
+    }
+    if (o.outline) {
+      const A = new Uint8Array(w * h), oc = hexRgb(o.outline === true ? OUT : o.outline);
+      for (let i = 0; i < w * h; i++) A[i] = d[i * 4 + 3];
+      for (let y = 0; y < h; y++) for (let x2 = 0; x2 < w; x2++) {
+        const i = y * w + x2;
+        if (A[i]) continue;
+        if ((x2 > 0 && A[i - 1]) || (x2 < w - 1 && A[i + 1]) || (y > 0 && A[i - w]) || (y < h - 1 && A[i + w])) {
+          d[i * 4] = oc[0]; d[i * 4 + 1] = oc[1]; d[i * 4 + 2] = oc[2]; d[i * 4 + 3] = 255;
+        }
+      }
+    }
+    x.putImageData(im, 0, 0);
+    return c;
+  }
+  // 裁掉透明邊再放大（給 HTML 圖示用）
+  function cropScale(c, s) {
+    const x = c.getContext('2d'), d = x.getImageData(0, 0, c.width, c.height).data;
+    let x0 = c.width, y0 = c.height, x1 = -1, y1 = -1;
+    for (let y = 0; y < c.height; y++) for (let i = 0; i < c.width; i++) if (d[(y * c.width + i) * 4 + 3]) { x0 = Math.min(x0, i); x1 = Math.max(x1, i); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
+    if (x1 < 0) return c.toDataURL();
+    const w = x1 - x0 + 1, h = y1 - y0 + 1, o = mk(w * s, h * s), ox = o.getContext('2d');
+    ox.imageSmoothingEnabled = false; ox.drawImage(c, x0, y0, w, h, 0, 0, w * s, h * s);
+    return o.toDataURL();
+  }
+
+  // ---------------- 等角投影 ----------------
   const P = (x, y, z) => [V.ox + (x - y) * V.hw, V.oy + (x + y) * V.hh - (z || 0) * V.zu];
+  const at = (x, y, z) => P(x + 0.5, y + 0.5, z); // sim 座標（整數＝格子中心）
+  function withV(ox, oy, fn) { const keep = V; V = Object.assign({}, V, { ox, oy }); try { fn(); } finally { V = keep; } }
   function poly(c, pts) { c.beginPath(); pts.forEach((p, i) => (i ? c.lineTo(p[0], p[1]) : c.moveTo(p[0], p[1]))); c.closePath(); }
-  function face(c, pts, fill, edge) { poly(c, pts); c.fillStyle = fill; c.fill(); if (edge !== false) { c.lineWidth = 1; c.strokeStyle = edge || EDGE; c.stroke(); } }
-  // 立方體：底面 (x,y)~(x+w,y+d)，從高度 z 起算 h；看得到上面、左前（y+d 面）、右前（x+w 面）
+  function face(c, pts, fill, edge) { poly(c, pts); c.fillStyle = fill; c.fill(); if (edge !== false) { c.lineWidth = 1; c.strokeStyle = edge || shade(fill, -0.35); c.stroke(); } }
   function box(c, x, y, w, d, z, h, top, left, right) {
-    left = left || shade(top, -0.12); right = right || shade(top, -0.24);
+    left = left || shade(top, -0.14); right = right || shade(top, -0.28);
     face(c, [P(x, y + d, z + h), P(x + w, y + d, z + h), P(x + w, y + d, z), P(x, y + d, z)], left);
     face(c, [P(x + w, y, z + h), P(x + w, y + d, z + h), P(x + w, y + d, z), P(x + w, y, z)], right);
     face(c, [P(x, y, z + h), P(x + w, y, z + h), P(x + w, y + d, z + h), P(x, y + d, z + h)], top);
   }
-  // 地上的等角圓（半徑 r 格）
   function disc(c, cx, cy, z, r, fill, edge) {
     const [sx, sy] = P(cx, cy, z);
     ell(c, sx, sy, r * V.hw * Math.SQRT2, r * V.hh * Math.SQRT2);
     c.fillStyle = fill; c.fill();
-    if (edge !== false) { c.lineWidth = 1; c.strokeStyle = edge || EDGE; c.stroke(); }
+    if (edge !== false) { c.lineWidth = 1; c.strokeStyle = edge || shade(fill, -0.35); c.stroke(); }
   }
-  // 圓柱（碗、墊子）：側面＋頂面
   function cyl(c, cx, cy, z, h, r, top, side) {
     const [x0, y0] = P(cx, cy, z), [, y1] = P(cx, cy, z + h);
     const rx = r * V.hw * Math.SQRT2, ry = r * V.hh * Math.SQRT2;
     c.beginPath(); c.ellipse(x0, y0, rx, ry, 0, 0, Math.PI); c.lineTo(x0 - rx, y1); c.ellipse(x0, y1, rx, ry, 0, Math.PI, 0, true); c.closePath();
-    c.fillStyle = side; c.fill(); c.lineWidth = 1; c.strokeStyle = EDGE; c.stroke();
+    c.fillStyle = side; c.fill(); c.lineWidth = 1; c.strokeStyle = shade(side, -0.35); c.stroke();
     ell(c, x0, y1, rx, ry); c.fillStyle = top; c.fill(); c.stroke();
   }
 
-  // ---- 版面 ----
-  const UW = () => G.COLS + G.ROWS + 3.6;              // 寬（以 hw 為單位）
-  const UH = () => 3.4 + (G.COLS + G.ROWS + 2.4) / 2;  // 高（以 hw 為單位）
-  D.init = function (canvas) { cv = canvas; ctx = cv.getContext('2d'); D.layout(); };
-  // mobile：只看寬度，格子太小時讓畫面可以左右滑
-  D.layout = function (mobile) {
-    const st = cv.parentElement;
-    const w = st.clientWidth - 8, h = mobile ? Infinity : st.clientHeight - 8;
-    let hw = Math.min(w / UW(), h / UH());
-    if (mobile) hw = Math.max(hw, 24);
-    hw = Math.max(10, Math.floor(hw * 2) / 2);
-    V = { hw, hh: hw / 2, zu: hw * 1.2, ox: (G.ROWS + 3.1) * hw, oy: 3.2 * hw };
-    T = hw * 1.4;
-    W = UW() * hw; H = UH() * hw;
-    dpr = Math.min(3, window.devicePixelRatio || 1);
-    cv.style.width = W + 'px'; cv.style.height = H + 'px';
-    cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
-    return { W, H };
+  // ---------------- 像素圖示（7×7 左右，自動加外框）----------------
+  const ICONS = {
+    heart: { p: { r: '#ff6f9f', w: '#ffd6e5' }, m: ['.rr.rr.', 'rwrrrrr', 'rrrrrrr', '.rrrrr.', '..rrr..', '...r...'] },
+    zzz: { p: { w: '#d8e8ff' }, m: ['www....', '..w....', '.w.....', 'www.www', '.....w.', '....w..', '....www'] },
+    food: { p: { b: '#c8743a', B: '#e8a060', w: '#ffffff' }, m: ['...bbb.', '..bBBbb', '..bBbbb', '...bbb.', '..w....', '.ww....', 'w......'] },
+    yarn: { p: { p: '#ff8fb0', P: '#c9507a' }, m: ['.pppp.', 'pPpppp', 'ppPppp', 'pppPpp', 'ppppPp', '.pppp.'] },
+    card: { p: { g: '#5ad17a', k: '#2f6e45', w: '#ffffff' }, m: ['ggggggg', 'kkkkkkk', 'ggggggg', 'gwwgggg', 'ggggggg'] },
+    cat: { p: { o: '#f0a050', k: EYE, p: '#ff7aa8' }, m: ['o.....o', 'oo...oo', 'ooooooo', 'okoooko', 'ooopooo', '.ooooo.'] },
+    dog: { p: { b: '#8a5a3a', t: '#e8c07a', k: EYE }, m: ['bb...bb', 'btttttb', 'btktktb', '.ttktt.', '.ttttt.', '..ttt..'] },
+    anger: { p: { r: '#ff4d4d' }, m: ['.r...r.', 'rr...rr', '.......', '.......', 'rr...rr', '.r...r.'] },
+    sweat: { p: { b: '#7cc7ff', w: '#ffffff' }, m: ['.b..', '.bb.', 'bbbb', 'bbwb', 'bbbb', '.bb.'] },
+    coin: { p: { y: '#ffd34d', Y: '#c98f00' }, m: ['..yyy..', '.yYYYy.', 'yYyyyYy', 'yYyyyYy', 'yYyyyYy', '.yYYYy.', '..yyy..'] },
+    star: { p: { y: '#ffd34d' }, m: ['...y...', '...y...', 'yyyyyyy', '.yyyyy.', '..yyy..', '.yy.yy.', '.y...y.'] },
+    paw: { p: { p: '#ff8fb0' }, m: ['.p.p.p.', '.p.p.p.', '.......', '..ppp..', '.ppppp.', '.ppppp.', '..ppp..'] },
+    box: { p: { b: '#d9a066', B: '#9c6532' }, m: ['bbbbbbb', 'bBBBBBb', 'bbbbbbb', 'b.....b', 'b.....b', 'bbbbbbb'] },
+    chart: { p: { g: '#5ad17a', w: '#ffffff' }, m: ['......g', '.....gg', '..g.g.g', '.gggg..', 'gg.....', 'wwwwwww'] },
+    shop: { p: { r: '#ff8fb0', w: '#ffffff', b: '#7d6bb5' }, m: ['rwrwrwr', 'rwrwrwr', 'bbbbbbb', 'bwwbwwb', 'bwwbwwb', 'bbbbbbb'] },
   };
-  // 格子中心座標（sim 用整數＝格子中心）→ 螢幕
-  const at = (x, y, z) => P(x + 0.5, y + 0.5, z);
-  D.toWorld = function (clientX, clientY) {
-    const r = cv.getBoundingClientRect();
-    const a = (clientX - r.left - V.ox) / V.hw, b = (clientY - r.top - V.oy) / V.hh;
-    return { x: (a + b) / 2 - 0.5, y: (b - a) / 2 - 0.5 };
-  };
+  const iconCache = {};
+  function iconSprite(name) {
+    if (iconCache[name]) return iconCache[name];
+    const ic = ICONS[name], h = ic.m.length, w = Math.max(...ic.m.map(r => r.length));
+    const c = mk(w + 2, h + 2), x = c.getContext('2d');
+    ic.m.forEach((row, y) => [...row].forEach((ch, i) => { if (ic.p[ch]) { x.fillStyle = ic.p[ch]; x.fillRect(i + 1, y + 1, 1, 1); } }));
+    return (iconCache[name] = pixelize(c, { k: 8, keep: Object.values(ic.p), outline: true }));
+  }
+  const urlCache = {};
+  D.iconURL = (name, s) => urlCache[name + s] || (urlCache[name + s] = cropScale(iconSprite(name), s || 3));
 
-  // ---- 房間 ----
-  const STARS = Array.from({ length: 30 }, (_, i) => [((i * 73) % 97) / 97, ((i * 41) % 89) / 89, (i % 3) + 1]);
-  // 牆上的窗（在 y=0 牆：沿 x；在 x=0 牆：沿 y），外面是宇宙
-  function wallWin(t, onX, a, b, z0, z1, deco) {
+  // 3×5 像素數字字型（飄字用）
+  const GLYPH = {
+    0: ['111', '101', '101', '101', '111'], 1: ['010', '110', '010', '010', '111'], 2: ['111', '001', '111', '100', '111'],
+    3: ['111', '001', '111', '001', '111'], 4: ['101', '101', '111', '001', '001'], 5: ['111', '100', '111', '001', '111'],
+    6: ['111', '100', '111', '101', '111'], 7: ['111', '001', '010', '010', '010'], 8: ['111', '101', '111', '101', '111'],
+    9: ['111', '101', '111', '001', '111'], '+': ['000', '010', '111', '010', '000'], '-': ['000', '000', '111', '000', '000'],
+    $: ['011', '110', '010', '011', '110'],
+  };
+  const textCache = {};
+  function textSprite(str, color) {
+    const k = str + color;
+    if (textCache[k]) return textCache[k];
+    const chars = [...str].filter(ch => GLYPH[ch]);
+    const c = mk(chars.length * 4 + 1, 7), x = c.getContext('2d');
+    x.fillStyle = color;
+    chars.forEach((ch, n) => GLYPH[ch].forEach((row, y) => [...row].forEach((b, i) => { if (b === '1') x.fillRect(1 + n * 4 + i, 1 + y, 1, 1); })));
+    return (textCache[k] = pixelize(c, { k: 2, keep: [color], outline: true }));
+  }
+
+  // ---------------- 房間（整張快取）----------------
+  function wallWin(onX, a, b, z0, z1, deco) {
     const pts = onX ? [P(a, 0, z0), P(b, 0, z0), P(b, 0, z1), P(a, 0, z1)] : [P(0, a, z0), P(0, b, z0), P(0, b, z1), P(0, a, z1)];
     ctx.save();
     poly(ctx, pts); ctx.fillStyle = '#1d1840'; ctx.fill(); ctx.clip();
-    const xs = pts.map(p => p[0]), ys = pts.map(p => p[1]);
-    const x0 = Math.min(...xs), y0 = Math.min(...ys), w = Math.max(...xs) - x0, h = Math.max(...ys) - y0;
-    STARS.forEach(([sx, sy, s], i) => {
-      ctx.fillStyle = `rgba(255,255,255,${0.35 + 0.65 * (0.5 + 0.5 * Math.sin(t * 2 + i))})`;
-      ctx.fillRect(x0 + sx * w, y0 + sy * h, s * 0.8, s * 0.8);
-    });
     if (deco === 'planet') {
       const [px, py] = onX ? P(a + (b - a) * 0.65, 0, (z0 + z1) / 2) : P(0, a + (b - a) * 0.35, (z0 + z1) / 2);
       ell(ctx, px, py, V.hw * 0.4, V.hw * 0.4); ctx.fillStyle = '#ffb86b'; ctx.fill();
-      ell(ctx, px, py, V.hw * 0.7, V.hw * 0.13, -0.35); ctx.strokeStyle = '#ffe2b0'; ctx.lineWidth = 2; ctx.stroke();
+      ell(ctx, px - V.hw * 0.1, py - V.hw * 0.1, V.hw * 0.15, V.hw * 0.12); ctx.fillStyle = '#ffd59e'; ctx.fill();
+      ell(ctx, px, py, V.hw * 0.72, V.hw * 0.14, -0.35); ctx.strokeStyle = '#ffe2b0'; ctx.lineWidth = 1.5; ctx.stroke();
     } else if (deco === 'ufo') {
-      const k = 0.5 + 0.3 * Math.sin(t * 0.7);
-      const [ux, uy] = onX ? P(a + (b - a) * k, 0, (z0 + z1) / 2) : P(0, a + (b - a) * k, (z0 + z1) / 2);
-      ell(ctx, ux, uy - V.hw * 0.1, V.hw * 0.2, V.hw * 0.16); ctx.fillStyle = '#9be7ff'; ctx.fill();
-      ell(ctx, ux, uy, V.hw * 0.45, V.hw * 0.13); ctx.fillStyle = '#c9c9d9'; ctx.fill();
+      const [ux, uy] = onX ? P(a + (b - a) * 0.4, 0, (z0 + z1) / 2) : P(0, a + (b - a) * 0.55, (z0 + z1) / 2);
+      ell(ctx, ux, uy - V.hw * 0.12, V.hw * 0.22, V.hw * 0.18); ctx.fillStyle = '#9be7ff'; ctx.fill();
+      ell(ctx, ux, uy, V.hw * 0.5, V.hw * 0.15); ctx.fillStyle = '#c9c9d9'; ctx.fill();
+      ctx.fillStyle = '#ffd34d'; [-0.25, 0, 0.25].forEach(k => ctx.fillRect(R(ux + k * V.hw), R(uy), 1, 1));
     }
     ctx.restore();
-    // 窗框
-    poly(ctx, pts); ctx.lineWidth = Math.max(2, V.hw * 0.08); ctx.strokeStyle = '#fff'; ctx.stroke();
-    const m = (a + b) / 2;
-    const l = onX ? [P(m, 0, z0), P(m, 0, z1)] : [P(0, m, z0), P(0, m, z1)];
-    ctx.beginPath(); ctx.moveTo(...l[0]); ctx.lineTo(...l[1]); ctx.lineWidth = Math.max(1.5, V.hw * 0.06); ctx.stroke();
+    poly(ctx, pts); ctx.lineWidth = 2; ctx.strokeStyle = '#ffffff'; ctx.stroke();
+    const m = (a + b) / 2, l = onX ? [P(m, 0, z0), P(m, 0, z1)] : [P(0, m, z0), P(0, m, z1)];
+    ctx.beginPath(); ctx.moveTo(...l[0]); ctx.lineTo(...l[1]); ctx.lineWidth = 1.5; ctx.stroke();
+    // 星星位置（畫面每幀閃爍）
+    for (let n = 0; n < 9; n++) {
+      const u = ((n * 37) % 23) / 23 * 0.9 + 0.05, v = ((n * 53) % 19) / 19 * 0.8 + 0.1;
+      const p = onX ? P(a + (b - a) * u, 0, z0 + (z1 - z0) * v) : P(0, a + (b - a) * u, z0 + (z1 - z0) * v);
+      stars.push([R(p[0]), R(p[1]), n * 1.7 + a]);
+    }
   }
-  // 牆上的斜字（貼著牆面）
-  function wallText(onX, along, z, text, size, color, bg) {
+  function signBoard(onX, along, z, w, size, bg) {
     const [x, y] = onX ? P(along, 0, z) : P(0, along, z);
-    ctx.save(); ctx.translate(x, y);
-    ctx.transform(1, onX ? 0.5 : -0.5, 0, 1, 0, 0);
-    ctx.font = `bold ${Math.round(size)}px ${FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    if (bg) {
-      const w = ctx.measureText(text).width + size * 1.2;
-      rr(ctx, -w / 2, -size * 0.85, w, size * 1.7, size * 0.4); ctx.fillStyle = bg; ctx.fill();
-      ctx.lineWidth = 2; ctx.strokeStyle = OUT; ctx.stroke();
-    }
-    ctx.fillStyle = color; ctx.fillText(text, 0, 1);
+    ctx.save(); ctx.translate(x, y); ctx.transform(1, onX ? 0.5 : -0.5, 0, 1, 0, 0);
+    rr(ctx, -w / 2, -size * 0.9, w, size * 1.8, 3); ctx.fillStyle = bg; ctx.fill(); ctx.lineWidth = 1.5; ctx.strokeStyle = OUT; ctx.stroke();
     ctx.restore();
   }
-  function drawRoom(t) {
-    const S = G.S, C = G.COLS, R = G.ROWS;
-    ctx.fillStyle = '#2a2145'; ctx.fillRect(0, 0, W, H);
-    // 街道人行道
-    face(ctx, [P(-1.6, R, 0), P(C + 1.2, R, 0), P(C + 1.2, R + 1.4, 0), P(-1.6, R + 1.4, 0)], '#b9b4c9', false);
-    for (let i = -1; i <= C; i++) { const a = P(i, R, 0), b = P(i, R + 1.4, 0); ctx.beginPath(); ctx.moveTo(...a); ctx.lineTo(...b); ctx.strokeStyle = 'rgba(90,80,110,.25)'; ctx.lineWidth = 1; ctx.stroke(); }
-    // 地板厚度（右前方）
-    face(ctx, [P(C, 0, 0), P(C, R, 0), P(C, R, -0.3), P(C, 0, -0.3)], '#a99878');
-    // 地板磁磚
-    for (let y = 0; y < R; y++) for (let x = 0; x < C; x++) {
-      face(ctx, [P(x, y, 0), P(x + 1, y, 0), P(x + 1, y + 1, 0), P(x, y + 1, 0)], (x + y) % 2 ? '#f1e2c8' : '#fbf1de', 'rgba(170,150,120,.35)');
-    }
-    // 門墊
+  function drawRoom() {
+    const S = G.S, C = G.COLS, Rw = G.ROWS;
+    ctx.fillStyle = '#2a2145'; ctx.fillRect(0, 0, AW, AH);
+    // 人行道
+    face(ctx, [P(-1.6, Rw, 0), P(C + 1.2, Rw, 0), P(C + 1.2, Rw + 1.4, 0), P(-1.6, Rw + 1.4, 0)], '#b9b4c9', false);
+    for (let i = -1; i <= C; i++) { ctx.beginPath(); ctx.moveTo(...P(i, Rw, 0)); ctx.lineTo(...P(i, Rw + 1.4, 0)); ctx.strokeStyle = '#a19bb4'; ctx.lineWidth = 1; ctx.stroke(); }
+    face(ctx, [P(C, 0, 0), P(C, Rw, 0), P(C, Rw, -0.3), P(C, 0, -0.3)], '#a99878');
+    // 地板
+    for (let y = 0; y < Rw; y++) for (let x = 0; x < C; x++) face(ctx, [P(x, y, 0), P(x + 1, y, 0), P(x + 1, y + 1, 0), P(x, y + 1, 0)], (x + y) % 2 ? '#f1e2c8' : '#fbf1de', '#e2cfae');
     const d = G.DOOR;
     face(ctx, [P(d.x + 0.12, d.y + 0.15, 0), P(d.x + 0.88, d.y + 0.15, 0), P(d.x + 0.88, d.y + 0.95, 0), P(d.x + 0.12, d.y + 0.95, 0)], '#e07a5f');
-    // 後牆（y=0 沿 x、x=0 沿 y）
-    face(ctx, [P(0, 0, 0), P(0, R, 0), P(0, R, WH), P(0, 0, WH)], '#e2d6fa');
+    // 後牆
+    face(ctx, [P(0, 0, 0), P(0, Rw, 0), P(0, Rw, WH), P(0, 0, WH)], '#e2d6fa');
     face(ctx, [P(0, 0, 0), P(C, 0, 0), P(C, 0, WH), P(0, 0, WH)], '#efe6ff');
-    // 牆腳線與上緣彩條
     [[0, 0.16, '#9c8ad6'], [WH - 0.42, WH - 0.3, '#ff8fb0'], [WH - 0.3, WH - 0.2, '#ffd166'], [WH - 0.2, WH - 0.1, '#7bc96f']].forEach(([z0, z1, col]) => {
-      face(ctx, [P(0, 0, z0), P(0, R, z0), P(0, R, z1), P(0, 0, z1)], shade(col, -0.06), false);
+      face(ctx, [P(0, 0, z0), P(0, Rw, z0), P(0, Rw, z1), P(0, 0, z1)], shade(col, -0.08), false);
       face(ctx, [P(0, 0, z0), P(C, 0, z0), P(C, 0, z1), P(0, 0, z1)], col, false);
     });
-    // 窗戶
-    wallWin(t, true, 0.6, 3.4, 0.55, 1.6, 'planet');
-    wallWin(t, true, C - 3.4, C - 0.6, 0.55, 1.6, 'ufo');
-    wallWin(t, false, 1.2, 3.8, 0.55, 1.6, null);
-    wallWin(t, false, R - 3.6, R - 1.0, 0.55, 1.6, 'ufo');
-    // 招牌
+    stars = [];
+    wallWin(true, 0.6, 3.4, 0.55, 1.6, 'planet');
+    wallWin(true, C - 3.4, C - 0.6, 0.55, 1.6, 'ufo');
+    wallWin(false, 1.2, 3.8, 0.55, 1.6, null);
+    wallWin(false, Rw - 3.6, Rw - 1.0, 0.55, 1.6, 'ufo');
+    // 招牌底板（字在放大後用高解析度畫，才看得清楚）
     const f = G.FACTIONS[S.faction];
-    wallText(true, C / 2, 1.1, `${f.icon} 吸貓擼狗店`, V.hw * 0.48, '#5a3a22', '#ffd166');
-    wallText(true, C / 2, 0.5, f.name + ' 地球分店', V.hw * 0.3, '#7d6bb5');
+    signBoard(true, C / 2, 1.12, 92, 10, '#ffd166');
+    signs = [
+      { along: C / 2, z: 1.12, text: '吸貓擼狗店', size: 9.5, color: '#5a3a22', icon: S.faction === 'woof' ? 'dog' : S.faction === 'meow' ? 'cat' : 'paw' },
+      { along: C / 2, z: 0.48, text: f.name + ' 地球分店', size: 6, color: '#7d6bb5' },
+    ];
     // 牆頂
     face(ctx, [P(-CAP, -CAP, WH), P(C, -CAP, WH), P(C, 0, WH), P(0, 0, WH)], '#9c8ad6');
-    face(ctx, [P(-CAP, -CAP, WH), P(0, 0, WH), P(0, R, WH), P(-CAP, R, WH)], '#8e7cc8');
+    face(ctx, [P(-CAP, -CAP, WH), P(0, 0, WH), P(0, Rw, WH), P(-CAP, Rw, WH)], '#8e7cc8');
     face(ctx, [P(C, -CAP, 0), P(C, 0, 0), P(C, 0, WH), P(C, -CAP, WH)], '#7d6bb5');
-    face(ctx, [P(-CAP, R, 0), P(0, R, 0), P(0, R, WH), P(-CAP, R, WH)], '#6c5aa5');
+    face(ctx, [P(-CAP, Rw, 0), P(0, Rw, 0), P(0, Rw, WH), P(-CAP, Rw, WH)], '#6c5aa5');
   }
-  // 前方矮玻璃牆（要跟人物一起排深度）
-  function frontWall(seg) {
-    const H2 = 0.42, g = 'rgba(190,230,255,.45)';
-    if (seg.side === 'y') {
-      const x = seg.i, y = G.ROWS;
-      face(ctx, [P(x, y, 0), P(x + 1, y, 0), P(x + 1, y, H2), P(x, y, H2)], g, 'rgba(120,150,190,.6)');
-      box(ctx, x, y - 0.06, 1, 0.12, H2, 0.06, '#d9cdf5');
-    } else {
-      const x = G.COLS, y = seg.i;
-      face(ctx, [P(x, y, 0), P(x, y + 1, 0), P(x, y + 1, H2), P(x, y, H2)], g, 'rgba(120,150,190,.6)');
-      box(ctx, x - 0.06, y, 0.12, 1, H2, 0.06, '#d9cdf5');
-    }
+  function buildRoom() {
+    roomC = mk(AW, AH); ctx = roomC.getContext('2d');
+    drawRoom();
+    pixelize(roomC, { k: 34 });
+    ctx = bctx; roomKey = G.S.faction;
   }
 
-  // ---- 家具（i,j = 格子）----
-  // 角色坐在家具上時的高度
+  // ---------------- 物件精靈圖（快取）----------------
+  const cache = new Map();
+  function cached(key, fn) { let c = cache.get(key); if (!c) { if (cache.size > 4000) cache.clear(); c = fn(); cache.set(key, c); } return c; }
+
+  // 家具：格子 (0,0) 的上角對到精靈圖 (FAX, FAY)
+  const FW = 48, FH = 72, FAX = 24, FAY = 46;
   const FURN_Z = { station: 0.42, counter: 0.62, chair: 0.3, bowl: 0.05, tower: 1.22, dogbed: 0.14, plant: 0 };
+  const FURN_SH = { station: 0.45, counter: 0.5, chair: 0.32, bowl: 0.34, tower: 0.45, dogbed: 0.48, plant: 0.25 };
   function drawFurn(c, type, i, j) {
     const ci = i + 0.5, cj = j + 0.5;
+    if (SHADOW) { disc(c, ci, cj + 0.04, 0, FURN_SH[type], '#000', false); return; }
     switch (type) {
-      case 'station': {
-        disc(c, ci, cj, 0, 0.45, 'rgba(0,0,0,.12)', false);
+      case 'station':
         box(c, i + 0.12, j + 0.12, 0.76, 0.76, 0, 0.3, '#d9a066');
         box(c, i + 0.16, j + 0.16, 0.68, 0.68, 0.3, 0.1, '#ffb3c7');
-        c.fillStyle = '#ff8fb0';
-        [[0, 0.06, 0.13], [-0.14, -0.1, 0.06], [-0.04, -0.17, 0.06], [0.08, -0.15, 0.06], [0.17, -0.06, 0.06]].forEach(([dx, dy, r]) => {
+        c.fillStyle = '#ff7aa8';
+        [[0, 0.06, 0.14], [-0.15, -0.12, 0.07], [-0.03, -0.18, 0.07], [0.09, -0.16, 0.07], [0.18, -0.06, 0.07]].forEach(([dx, dy, r]) => {
           const [sx, sy] = P(ci + dx, cj + dy, 0.4); ell(c, sx, sy, r * V.hw, r * V.hh); c.fill();
         });
         break;
-      }
       case 'counter':
-        disc(c, ci, cj, 0, 0.5, 'rgba(0,0,0,.12)', false);
         box(c, i + 0.06, j + 0.1, 0.88, 0.8, 0, 0.56, '#f3ede4');
         box(c, i + 0.055, j + 0.095, 0.89, 0.81, 0.36, 0.08, '#ff8fb0');
         box(c, i + 0.04, j + 0.08, 0.92, 0.84, 0.56, 0.06, '#fffaf2');
@@ -202,36 +266,32 @@
         face(c, [P(i + 0.6, j + 0.48, 0.92), P(i + 0.86, j + 0.48, 0.92), P(i + 0.86, j + 0.48, 0.8), P(i + 0.6, j + 0.48, 0.8)], '#7cf0a0');
         break;
       case 'chair':
-        disc(c, ci, cj, 0, 0.32, 'rgba(0,0,0,.12)', false);
         [[0.26, 0.26], [0.66, 0.26], [0.26, 0.66], [0.66, 0.66]].forEach(([a, b]) => box(c, i + a, j + b, 0.08, 0.08, 0, 0.22, '#4a7fb5'));
         box(c, i + 0.22, j + 0.22, 0.56, 0.56, 0.22, 0.08, '#6aa9e0');
         box(c, i + 0.22, j + 0.22, 0.1, 0.56, 0.3, 0.42, '#5a95cf');
         break;
       case 'bowl':
         cyl(c, ci, cj, 0, 0.12, 0.3, '#b5652e', '#e85d75');
-        c.fillStyle = '#8a4a1e';
-        [[-0.12, -0.04], [0.02, 0.06], [0.12, -0.06], [-0.04, 0.12], [0.08, 0.14]].forEach(([dx, dy]) => { const [sx, sy] = P(ci + dx, cj + dy, 0.12); ell(c, sx, sy, V.hw * 0.06, V.hh * 0.06); c.fill(); });
+        c.fillStyle = '#7a3a12';
+        [[-0.12, -0.04], [0.04, 0.06], [0.12, -0.08], [-0.04, 0.14]].forEach(([dx, dy]) => { const [sx, sy] = P(ci + dx, cj + dy, 0.12); c.fillRect(R(sx), R(sy), 2, 1); });
         break;
       case 'tower':
-        disc(c, ci, cj, 0, 0.45, 'rgba(0,0,0,.12)', false);
         box(c, i + 0.1, j + 0.1, 0.8, 0.8, 0, 0.12, '#b48ee0');
-        box(c, i + 0.24, j + 0.24, 0.12, 0.12, 0.12, 1.0, '#e6cfa8');
-        box(c, i + 0.62, j + 0.6, 0.12, 0.12, 0.12, 0.58, '#e6cfa8');
-        box(c, i + 0.4, j + 0.36, 0.5, 0.5, 0.7, 0.07, '#9b7ede');
+        box(c, i + 0.24, j + 0.24, 0.14, 0.14, 0.12, 1.0, '#e6cfa8');
+        box(c, i + 0.62, j + 0.6, 0.14, 0.14, 0.12, 0.58, '#e6cfa8');
+        box(c, i + 0.4, j + 0.36, 0.5, 0.5, 0.7, 0.08, '#9b7ede');
         box(c, i + 0.1, j + 0.1, 0.52, 0.52, 1.12, 0.08, '#9b7ede');
-        { const [sx, sy] = P(i + 0.85, j + 0.4, 0.7); c.beginPath(); c.moveTo(sx, sy); c.lineTo(sx, sy + V.zu * 0.3); c.strokeStyle = '#888'; c.lineWidth = 1; c.stroke(); ell(c, sx, sy + V.zu * 0.34, V.hw * 0.08, V.hw * 0.08); fs(c, '#ff6b6b'); }
+        { const [sx, sy] = P(i + 0.86, j + 0.4, 0.7); c.fillStyle = '#888'; c.fillRect(R(sx), R(sy), 1, R(V.zu * 0.3)); ell(c, sx + 0.5, sy + V.zu * 0.36, 2.2, 2.2); fs(c, '#ff6b6b', 1); }
         break;
-      case 'dogbed':
+      case 'dogbed': {
         cyl(c, ci, cj, 0, 0.14, 0.44, '#f2dfc0', '#8a5a3a');
         disc(c, ci, cj, 0.14, 0.3, '#fbefdc');
-        { // 骨頭
-          const [a1, b1] = P(ci + 0.18, cj - 0.22, 0.2), [a2, b2] = P(ci + 0.32, cj - 0.02, 0.2);
-          c.beginPath(); c.moveTo(a1, b1); c.lineTo(a2, b2); c.strokeStyle = OUT; c.lineWidth = V.hw * 0.12; c.lineCap = 'round'; c.stroke(); c.strokeStyle = '#fff'; c.lineWidth = V.hw * 0.07; c.stroke();
-          [[a1, b1], [a2, b2]].forEach(([x, y]) => { ell(c, x, y, V.hw * 0.07, V.hw * 0.07); fs(c, '#fff', 1); });
-        }
+        const [a1, b1] = P(ci + 0.18, cj - 0.22, 0.2), [a2, b2] = P(ci + 0.32, cj - 0.02, 0.2);
+        c.beginPath(); c.moveTo(a1, b1); c.lineTo(a2, b2); c.strokeStyle = '#ffffff'; c.lineWidth = 2; c.stroke();
+        [[a1, b1], [a2, b2]].forEach(([x, y]) => { ell(c, x, y, 1.6, 1.6); fs(c, '#fff', 1); });
         break;
+      }
       case 'plant': {
-        disc(c, ci, cj, 0, 0.25, 'rgba(0,0,0,.12)', false);
         box(c, i + 0.32, j + 0.32, 0.36, 0.36, 0, 0.3, '#d9774b');
         const [sx, sy] = P(ci, cj, 0.55);
         [[-0.35, 0.1, -0.5], [0.35, 0.1, 0.5], [0, -0.25, 0], [-0.2, 0.3, -1], [0.2, 0.3, 1]].forEach(([dx, dy, rot]) => { ell(c, sx + dx * V.hw, sy + dy * V.hw, V.hw * 0.17, V.hw * 0.34, rot); fs(c, '#5cb85c', 1); });
@@ -239,29 +299,39 @@
       }
     }
   }
-  const iconCache = {};
-  D.furnIcon = function (type) {
-    if (iconCache[type]) return iconCache[type];
-    const c = document.createElement('canvas'), s = 64; c.width = s; c.height = s;
-    const keep = V;
-    V = { hw: 22, hh: 11, zu: 22 * 1.2, ox: 32, oy: 36 - (type === 'tower' ? 0 : 6) };
-    drawFurn(c.getContext('2d'), type, 0, 0);
-    V = keep;
-    return (iconCache[type] = c.toDataURL());
-  };
+  function furnSprite(type, shadow) {
+    return cached('f|' + type + '|' + !!shadow, () => {
+      const c = mk(FW, FH);
+      withV(FAX, FAY, () => { SHADOW = !!shadow; try { drawFurn(c.getContext('2d'), type, 0, 0); } finally { SHADOW = false; } });
+      return pixelize(c, { k: 12 });
+    });
+  }
+  const furnUrl = {};
+  D.furnIcon = type => furnUrl[type] || (furnUrl[type] = cropScale(furnSprite(type), 2));
 
-  // ---- 貓狗星人 ----
+  // 前方矮玻璃牆（每格一段，跟角色一起排深度）
+  function glassSprite(side) {
+    return cached('g|' + side, () => {
+      const c = mk(48, 40), x = c.getContext('2d');
+      withV(24, 26, () => {
+        if (side === 'y') { face(x, [P(0, 0, 0), P(1, 0, 0), P(1, 0, GLASS_H), P(0, 0, GLASS_H)], 'rgba(190,230,255,.45)', 'rgba(120,150,190,.8)'); box(x, 0, -0.06, 1, 0.12, GLASS_H, 0.06, '#d9cdf5'); }
+        else { face(x, [P(0, 0, 0), P(0, 1, 0), P(0, 1, GLASS_H), P(0, 0, GLASS_H)], 'rgba(190,230,255,.45)', 'rgba(120,150,190,.8)'); box(x, -0.06, 0, 0.12, 1, GLASS_H, 0.06, '#d9cdf5'); }
+      });
+      return pixelize(c, { k: 8, soft: true });
+    });
+  }
+
+  // ---------------- 貓狗（不戴天線，用項圈顏色分角色）----------------
   // mode: walk / sit / sleep / eat / play / happy
   function drawPet(c, p, x, y, s, mode) {
     const co = p.coat, base = co.b, dark = shade(base, -0.3), light = co.p || shade(base, 0.25);
-    const lw = Math.max(1, s * 0.08);
+    const lw = 1;
     c.save(); c.translate(x, y);
-    ell(c, 0, s * 0.62, s * 0.62, s * 0.15); fs(c, 'rgba(0,0,0,.16)');
     let bob = 0;
     if (mode === 'walk') bob = -Math.abs(Math.sin(p.anim * 9)) * s * 0.15;
     if (mode === 'play') bob = -Math.abs(Math.sin(p.anim * 5)) * s * 0.35;
-    if (mode === 'happy') bob = -Math.abs(Math.sin(p.anim * 7)) * s * 0.06;
-    c.translate(0, bob); c.scale(p.face || 1, 1);
+    if (mode === 'happy') bob = -Math.abs(Math.sin(p.anim * 7)) * s * 0.12;
+    c.translate(0, R(bob));
     c.lineJoin = 'round'; c.lineCap = 'round';
     const sleep = mode === 'sleep', cat = p.species === 'cat';
     // 尾巴
@@ -270,113 +340,140 @@
     if (sleep) { c.moveTo(-s * 0.5, s * 0.45); c.quadraticCurveTo(-s * 0.85, s * 0.55, -s * 0.6, s * 0.65); }
     else if (cat) { c.moveTo(-s * 0.42, s * 0.35); c.quadraticCurveTo(-s * 0.95, s * 0.2 + wag, -s * 0.72, -s * 0.3 + wag); }
     else { c.moveTo(-s * 0.42, s * 0.2); c.quadraticCurveTo(-s * 0.7, s * 0.05, -s * 0.66 + wag, -s * 0.28); }
-    c.strokeStyle = OUT; c.lineWidth = s * (cat ? 0.24 : 0.28); c.stroke();
-    c.strokeStyle = base; c.lineWidth = s * (cat ? 0.13 : 0.17); c.stroke();
+    c.strokeStyle = OUT; c.lineWidth = s * (cat ? 0.3 : 0.34); c.stroke();
+    c.strokeStyle = base; c.lineWidth = s * (cat ? 0.14 : 0.18); c.stroke();
     // 身體
-    if (sleep) ell(c, 0, s * 0.38, s * 0.6, s * 0.28);
-    else ell(c, -s * 0.05, s * 0.28, s * 0.46, s * 0.38);
+    if (sleep) ell(c, 0, s * 0.38, s * 0.62, s * 0.3); else ell(c, -s * 0.05, s * 0.28, s * 0.48, s * 0.4);
     fs(c, base, lw);
-    if (co.sp) { c.fillStyle = co.sp; [[-0.2, 0.2], [0.05, 0.4], [-0.3, 0.42]].forEach(([dx, dy]) => { ell(c, dx * s, dy * s, s * 0.08, s * 0.07); c.fill(); }); }
-    if (co.p && !sleep) { ell(c, s * 0.12, s * 0.34, s * 0.2, s * 0.24); c.fillStyle = light; c.fill(); }
+    if (co.sp) { c.fillStyle = co.sp; [[-0.25, 0.2], [0.05, 0.42]].forEach(([dx, dy]) => c.fillRect(R(dx * s), R(dy * s), 2, 1)); }
+    if (co.p && !sleep) { ell(c, s * 0.12, s * 0.36, s * 0.2, s * 0.24); c.fillStyle = light; c.fill(); }
     // 前腳
     if (!sleep) {
-      const step = mode === 'walk' ? Math.sin(p.anim * 9) * s * 0.06 : 0;
-      ell(c, s * 0.02 + step, s * 0.62, s * 0.12, s * 0.08); fs(c, light, lw * 0.8);
-      ell(c, s * 0.26 - step, s * 0.62, s * 0.12, s * 0.08); fs(c, light, lw * 0.8);
+      const step = mode === 'walk' ? R(Math.sin(p.anim * 9) * s * 0.1) : 0;
+      ell(c, s * 0.02 + step, s * 0.62, s * 0.14, s * 0.09); fs(c, light, lw);
+      ell(c, s * 0.3 - step, s * 0.62, s * 0.14, s * 0.09); fs(c, light, lw);
     }
     // 頭
-    const hx = sleep ? s * 0.32 : s * 0.2, hy = sleep ? s * 0.18 : -s * 0.22, hr = s * 0.42;
+    const hx = sleep ? s * 0.32 : s * 0.2, hy = sleep ? s * 0.18 : -s * 0.24, hr = s * 0.46;
+    // 項圈（粉＝服務、綠＝結帳）在頭下面
+    ell(c, hx - hr * 0.15, hy + hr * 0.92, hr * 0.62, hr * 0.26); c.fillStyle = p.role === 'service' ? '#ff4f9a' : '#22c06a'; c.fill();
+    c.fillStyle = '#ffd34d'; c.fillRect(R(hx + hr * 0.15), R(hy + hr * 1.1), 1, 1);
     if (cat) {
-      [[[-0.72, -0.4], [-0.58, -1.22], [-0.08, -0.82]], [[0.12, -0.86], [0.62, -1.2], [0.76, -0.36]]].forEach(tri => {
+      [[[-0.74, -0.38], [-0.6, -1.25], [-0.06, -0.82]], [[0.14, -0.86], [0.64, -1.22], [0.78, -0.34]]].forEach(tri => {
         c.beginPath(); tri.forEach(([ax, ay], i) => (i ? c.lineTo : c.moveTo).call(c, hx + ax * hr, hy + ay * hr)); c.closePath(); fs(c, base, lw);
       });
-      c.fillStyle = '#ffb3c7';
-      c.beginPath(); c.moveTo(hx - 0.6 * hr, hy - 0.55 * hr); c.lineTo(hx - 0.52 * hr, hy - 1.02 * hr); c.lineTo(hx - 0.25 * hr, hy - 0.78 * hr); c.closePath(); c.fill();
     }
     ell(c, hx, hy, hr, hr * 0.92); fs(c, base, lw);
     if (co.p2) { c.save(); ell(c, hx, hy, hr, hr * 0.92); c.clip(); ell(c, hx - hr * 0.45, hy - hr * 0.55, hr * 0.6, hr * 0.5); c.fillStyle = co.p2; c.fill(); c.restore(); ell(c, hx, hy, hr, hr * 0.92); c.lineWidth = lw; c.strokeStyle = OUT; c.stroke(); }
     if (!cat) {
-      ell(c, hx - hr * 0.62, hy - hr * 0.05, hr * 0.26, hr * 0.55, 0.35); fs(c, dark, lw);
-      ell(c, hx + hr * 0.5, hy - hr * 0.42, hr * 0.18, hr * 0.32, -0.6); fs(c, dark, lw);
+      ell(c, hx - hr * 0.64, hy - hr * 0.02, hr * 0.28, hr * 0.58, 0.35); fs(c, dark, lw);
+      ell(c, hx + hr * 0.52, hy - hr * 0.44, hr * 0.2, hr * 0.34, -0.6); fs(c, dark, lw);
     }
-    // 口鼻
-    if (!cat || co.p) { ell(c, hx + hr * 0.45, hy + hr * 0.32, hr * (cat ? 0.32 : 0.4), hr * 0.27); c.fillStyle = cat ? light : (co.p || shade(base, 0.35)); c.fill(); }
-    if (cat) { c.beginPath(); c.moveTo(hx + hr * 0.55, hy + hr * 0.14); c.lineTo(hx + hr * 0.75, hy + hr * 0.14); c.lineTo(hx + hr * 0.65, hy + hr * 0.27); c.closePath(); c.fillStyle = '#ff7aa8'; c.fill(); }
-    else { ell(c, hx + hr * 0.78, hy + hr * 0.16, hr * 0.13, hr * 0.1); c.fillStyle = '#2a1c22'; c.fill(); }
-    // 眼睛：方形黑點；睡覺、開心是線
-    c.fillStyle = '#1a1020'; c.strokeStyle = '#1a1020'; c.lineWidth = Math.max(1, s * 0.06);
-    const eyes = [[hx + hr * 0.18, hy - hr * 0.12, 1], [hx + hr * 0.62, hy - hr * 0.16, 0.8]];
-    eyes.forEach(([ex, ey, k]) => {
-      if (sleep) { c.beginPath(); c.moveTo(ex - hr * 0.12 * k, ey); c.lineTo(ex + hr * 0.12 * k, ey); c.stroke(); }
-      else if (mode === 'happy' || mode === 'eat') { c.beginPath(); c.moveTo(ex - hr * 0.12 * k, ey + hr * 0.04); c.lineTo(ex, ey - hr * 0.08); c.lineTo(ex + hr * 0.12 * k, ey + hr * 0.04); c.stroke(); }
-      else c.fillRect(ex - hr * 0.08 * k, ey - hr * 0.12 * k, hr * 0.16 * k, hr * 0.22 * k);
+    if (!cat || co.p) { ell(c, hx + hr * 0.45, hy + hr * 0.36, hr * (cat ? 0.34 : 0.42), hr * 0.28); c.fillStyle = cat ? light : (co.p || shade(base, 0.35)); c.fill(); }
+    // 鼻子、眼睛：對齊像素
+    c.fillStyle = cat ? '#ff6f9f' : EYE;
+    c.fillRect(R(hx + hr * 0.78), R(hy + hr * 0.12), 1, 1);
+    c.fillStyle = EYE;
+    [[hx + hr * 0.12, hy - hr * 0.2], [hx + hr * 0.58, hy - hr * 0.22]].forEach(([ex, ey]) => {
+      const X = R(ex), Y = R(ey);
+      if (sleep) c.fillRect(X - 1, Y + 1, 2, 1);
+      else if (mode === 'happy' || mode === 'eat') { c.fillRect(X - 1, Y + 1, 1, 1); c.fillRect(X, Y, 1, 1); c.fillRect(X + 1, Y + 1, 1, 1); }
+      else c.fillRect(X, Y, 1, 2); // 方形黑點眼
     });
-    ell(c, hx + hr * 0.05, hy + hr * 0.22, hr * 0.12, hr * 0.07); c.fillStyle = 'rgba(255,120,150,.45)'; c.fill();
-    // 外星天線（粉＝服務、綠＝結帳）
-    const ax = hx + hr * 0.15, ay = hy - hr * 0.88, glow = p.role === 'service' ? '#ff6fae' : '#3ddc84';
-    c.beginPath(); c.moveTo(ax, ay); c.quadraticCurveTo(ax + hr * 0.3, ay - hr * 0.45, ax + hr * 0.1 + Math.sin(p.anim * 4) * hr * 0.08, ay - hr * 0.7);
-    c.strokeStyle = OUT; c.lineWidth = Math.max(1, s * 0.06); c.stroke();
-    ell(c, ax + hr * 0.1 + Math.sin(p.anim * 4) * hr * 0.08, ay - hr * 0.72, hr * 0.15, hr * 0.15); fs(c, glow, lw * 0.7);
     c.restore();
   }
-  const petIconCache = {};
-  D.petIcon = function (p) {
-    const k = p.species + JSON.stringify(p.coat) + p.role;
-    if (petIconCache[k]) return petIconCache[k];
-    const c = document.createElement('canvas'); c.width = 72; c.height = 72;
-    drawPet(c.getContext('2d'), { species: p.species, coat: p.coat, role: p.role, anim: 0, face: 1 }, 34, 40, 26, 'sit');
-    return (petIconCache[k] = c.toDataURL());
-  };
-
-  // ---- 地球人客人 ----
+  // ---------------- 地球人客人 ----------------
   function drawCust(c, cu, x, y, s, mode) {
-    const L = cu.look, lw = Math.max(1, s * 0.07);
+    const L = cu.look, lw = 1;
     c.save(); c.translate(x, y);
-    ell(c, 0, s * 0.62, s * 0.45, s * 0.12); fs(c, 'rgba(0,0,0,.16)');
     let bob = 0;
     if (mode === 'walk') bob = -Math.abs(Math.sin(cu.anim * 8)) * s * 0.1;
-    if (mode === 'sit') bob = s * 0.08;
-    c.translate(0, bob); c.scale(cu.face || 1, 1);
+    if (mode === 'sit') bob = s * 0.1;
+    c.translate(0, R(bob));
     c.lineJoin = 'round'; c.lineCap = 'round';
-    // 腳
-    const st = mode === 'walk' ? Math.sin(cu.anim * 8) * s * 0.08 : 0;
+    const st = mode === 'walk' ? R(Math.sin(cu.anim * 8) * s * 0.1) : 0;
     c.fillStyle = '#4a4458';
-    c.fillRect(-s * 0.18 + st, s * 0.3, s * 0.14, s * 0.3); c.fillRect(s * 0.04 - st, s * 0.3, s * 0.14, s * 0.3);
-    // 長髮在後面
-    if (L.long) { rr(c, -s * 0.36, -s * 0.6, s * 0.62, s * 0.62, s * 0.2); fs(c, L.hair, lw); }
-    // 身體
-    rr(c, -s * 0.3, -s * 0.12, s * 0.6, s * 0.52, s * 0.18); fs(c, L.shirt, lw);
-    // 手
-    c.strokeStyle = OUT; c.lineWidth = s * 0.17;
-    const reach = mode === 'pet' ? [s * 0.62, -s * 0.02 + Math.sin(cu.anim * 10) * s * 0.06] : mode === 'pay' ? [s * 0.5, -s * 0.05] : [s * 0.2, s * 0.32];
-    c.beginPath(); c.moveTo(s * 0.12, -s * 0.02); c.lineTo(reach[0], reach[1]); c.stroke();
-    c.strokeStyle = L.skin; c.lineWidth = s * 0.1; c.stroke();
-    // 頭
-    ell(c, 0, -s * 0.42, s * 0.34, s * 0.32); fs(c, L.skin, lw);
-    c.beginPath(); c.arc(0, -s * 0.46, s * 0.36, Math.PI * 1.0, Math.PI * 2.0); c.lineTo(s * 0.36, -s * 0.5);
-    c.quadraticCurveTo(s * 0.1, -s * 0.6, -s * 0.05, -s * 0.48); c.lineTo(-s * 0.36, -s * 0.36); c.closePath(); fs(c, L.hair, lw);
-    c.fillStyle = '#1a1020';
-    if (mode === 'pet' || cu.happy) {
-      c.strokeStyle = '#1a1020'; c.lineWidth = Math.max(1, s * 0.05);
-      [[s * 0.12, -s * 0.38], [s * 0.26, -s * 0.39]].forEach(([ex, ey]) => { c.beginPath(); c.moveTo(ex - s * 0.04, ey + s * 0.02); c.lineTo(ex, ey - s * 0.03); c.lineTo(ex + s * 0.04, ey + s * 0.02); c.stroke(); });
-    } else {
-      c.fillRect(s * 0.1, -s * 0.42, s * 0.06, s * 0.08); c.fillRect(s * 0.24, -s * 0.43, s * 0.05, s * 0.07);
-    }
-    if (cu.angry) { c.fillStyle = '#ff6b6b'; c.fillRect(s * 0.08, -s * 0.49, s * 0.1, s * 0.025); }
+    c.fillRect(R(-s * 0.2) + st, R(s * 0.3), 2, R(s * 0.3)); c.fillRect(R(s * 0.06) - st, R(s * 0.3), 2, R(s * 0.3));
+    if (L.long) { rr(c, -s * 0.38, -s * 0.62, s * 0.66, s * 0.64, s * 0.2); fs(c, L.hair, lw); }
+    rr(c, -s * 0.32, -s * 0.12, s * 0.64, s * 0.52, s * 0.18); fs(c, L.shirt, lw);
+    c.strokeStyle = OUT; c.lineWidth = 3;
+    const reach = mode === 'pet' ? [s * 0.62, -s * 0.02 + Math.sin(cu.anim * 10) * s * 0.08] : mode === 'pay' ? [s * 0.52, -s * 0.05] : [s * 0.22, s * 0.32];
+    c.beginPath(); c.moveTo(s * 0.12, 0); c.lineTo(reach[0], reach[1]); c.stroke();
+    c.strokeStyle = L.skin; c.lineWidth = 1.4; c.stroke();
+    ell(c, 0, -s * 0.42, s * 0.36, s * 0.34); fs(c, L.skin, lw);
+    c.beginPath(); c.arc(0, -s * 0.47, s * 0.38, Math.PI, Math.PI * 2); c.lineTo(s * 0.38, -s * 0.5);
+    c.quadraticCurveTo(s * 0.1, -s * 0.6, -s * 0.05, -s * 0.48); c.lineTo(-s * 0.38, -s * 0.34); c.closePath(); fs(c, L.hair, lw);
+    c.fillStyle = EYE;
+    [[s * 0.1, -s * 0.42], [s * 0.28, -s * 0.43]].forEach(([ex, ey]) => {
+      if (mode === 'pet' || cu.happy) c.fillRect(R(ex), R(ey), 1, 1); else c.fillRect(R(ex), R(ey), 1, 2);
+    });
+    if (cu.angry) { c.fillStyle = '#ff4d4d'; c.fillRect(R(s * 0.06), R(-s * 0.52), 3, 1); }
     c.restore();
   }
 
-  function bar(x, y, w, v, color) {
-    const h = Math.max(3, T * 0.08);
-    rr(ctx, x - w / 2 - 1, y - 1, w + 2, h + 2, 2); ctx.fillStyle = 'rgba(30,20,40,.7)'; ctx.fill();
-    ctx.fillStyle = color; ctx.fillRect(x - w / 2, y, w * Math.max(0, Math.min(1, v)), h);
+  const SW = 32, SH = 40, SAX = 16, SAY = 27;
+  const PET_FR = { walk: [0.1, 0.175], play: [0.16, 0.314], happy: [0.13, 0.224], sit: [0.45, 0.5], eat: [0.3, 0.5], sleep: [0.6, 0.5] };
+  const CUST_FR = { walk: [0.1, 0.196], pet: [0.1, 0.157] };
+  function petSprite(p, mode, f) {
+    return cached(`p|${p.species}|${JSON.stringify(p.coat)}|${p.role}|${mode}|${f}`, () => {
+      const c = mk(SW, SH);
+      drawPet(c.getContext('2d'), { species: p.species, coat: p.coat, role: p.role, anim: f * PET_FR[mode][1] }, SAX, SAY, R(T * 0.36), mode);
+      return pixelize(c, { k: 11, keep: [EYE, OUT] });
+    });
   }
-  function emoji(x, y, e, size) {
-    ctx.font = `${Math.round(size || T * 0.32)}px ${FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    ctx.fillText(e, x, y);
+  function custSprite(cu, mode, f) {
+    const L = cu.look;
+    return cached(`c|${L.skin}|${L.hair}|${L.shirt}|${L.long}|${mode}|${f}|${!!cu.angry}`, () => {
+      const c = mk(SW, SH);
+      drawCust(c.getContext('2d'), { look: L, anim: f * (CUST_FR[mode] ? CUST_FR[mode][1] : 0), angry: cu.angry }, SAX, SAY, R(T * 0.42), mode);
+      return pixelize(c, { k: 11, keep: [EYE, OUT] });
+    });
   }
-  const fatColor = v => (v < 0.5 ? '#5ad17a' : v < 0.8 ? '#f2c94c' : '#ff6b6b');
+  function shadowSprite(w) {
+    return cached('sh|' + w, () => { const c = mk(w + 2, 6), x = c.getContext('2d'); ell(x, (w + 2) / 2, 3, w / 2, 1.8); x.fillStyle = '#000'; x.fill(); return pixelize(c, { k: 1 }); });
+  }
+  function ringSprite() {
+    return cached('ring', () => { const c = mk(26, 12), x = c.getContext('2d'); ell(x, 13, 6, 11, 4.5); x.strokeStyle = '#ffd34d'; x.lineWidth = 1.6; x.stroke(); return pixelize(c, { k: 1, keep: ['#ffd34d'] }); });
+  }
+  function diamondSprite(kind) {
+    return cached('dm|' + kind, () => {
+      const c = mk(42, 22), x = c.getContext('2d');
+      poly(x, [[21, 1], [41, 11], [21, 21], [1, 11]]);
+      if (kind === 'grid') { x.strokeStyle = '#6e508c'; x.lineWidth = 1; x.stroke(); return pixelize(c, { k: 1 }); }
+      x.fillStyle = kind === 'ok' ? '#5ad17a' : '#ff6b6b'; x.fill();
+      return pixelize(c, { k: 1 });
+    });
+  }
+  D.petIcon = p => cropScale(petSprite(p, 'sit', 0), 3);
 
+  // ---------------- 版面 ----------------
+  const UW = G.COLS + G.ROWS + 3.6, UH = 3.4 + (G.COLS + G.ROWS + 2.4) / 2;
+  AW = R(UW * HW); AH = R(UH * HW);
+  V.ox = R((G.ROWS + 3.1) * HW); V.oy = R(3.2 * HW);
+  D.ART = { W: AW, H: AH };
+  D.init = function (canvas) {
+    cv = canvas; vctx = cv.getContext('2d');
+    buf = mk(AW, AH); bctx = buf.getContext('2d'); ctx = bctx;
+  };
+  // 依可用空間決定整數放大倍率（以實體像素計，確保每個像素一樣大）
+  D.layout = function (w, h, mobile) {
+    const dpr = Math.min(3, window.devicePixelRatio || 1);
+    const fit = Math.min(w / AW, mobile ? Infinity : h / AH) * dpr;
+    K = mobile ? Math.max(2, R(fit)) : Math.max(1, Math.floor(fit));
+    cv.width = AW * K; cv.height = AH * K;
+    const cssW = AW * K / dpr, cssH = AH * K / dpr;
+    cv.style.width = cssW + 'px'; cv.style.height = cssH + 'px';
+    vctx = cv.getContext('2d');
+    return { cssW, cssH, unit: K / dpr };
+  };
+  D.toWorld = function (clientX, clientY) {
+    const r = cv.getBoundingClientRect();
+    const ax = (clientX - r.left) * AW / r.width, ay = (clientY - r.top) * AH / r.height;
+    const a = (ax - V.ox) / V.hw, b = (ay - V.oy) / V.hh;
+    return { x: (a + b) / 2 - 0.5, y: (b - a) / 2 - 0.5 };
+  };
+
+  // ---------------- 每幀繪製 ----------------
   function petMode(p) {
     if (p.moving) return 'walk';
     const f = G.sim.byId(p.target);
@@ -401,82 +498,118 @@
   }
   const onFurn = a => !a.moving && G.sim.furnAt(Math.round(a.x), Math.round(a.y));
   const zOf = a => { const f = onFurn(a); return f ? FURN_Z[f.type] || 0 : 0; };
-  // 角色腳底螢幕位置
-  function feet(a) { return at(a.x, a.y, zOf(a)); }
+  const feet = a => at(a.x, a.y, zOf(a));
+  const PET_UP = R(T * 0.12), CUST_UP = R(T * 0.2);
 
-  function diamond(x, y, fill, stroke) {
-    poly(ctx, [P(x, y, 0), P(x + 1, y, 0), P(x + 1, y + 1, 0), P(x, y + 1, 0)]);
-    if (fill) { ctx.fillStyle = fill; ctx.fill(); }
-    if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = 1; ctx.stroke(); }
+  function blit(img, x, y, flip) {
+    x = R(x); y = R(y);
+    if (!flip) { ctx.drawImage(img, x, y); return; }
+    ctx.save(); ctx.translate(x + img.width, y); ctx.scale(-1, 1); ctx.drawImage(img, 0, 0); ctx.restore();
   }
+  function bar(x, y, w, v, color) {
+    x = R(x - w / 2); y = R(y);
+    ctx.fillStyle = OUT; ctx.fillRect(x - 1, y - 1, w + 2, 4);
+    ctx.fillStyle = '#2a2040'; ctx.fillRect(x, y, w, 2);
+    ctx.fillStyle = color; ctx.fillRect(x, y, R(w * Math.max(0, Math.min(1, v))), 2);
+  }
+  function icon(name, x, y) { const s = iconSprite(name); blit(s, x - s.width / 2, y - s.height / 2); }
+  const fatColor = v => (v < 0.5 ? '#5ad17a' : v < 0.8 ? '#f2c94c' : '#ff6b6b');
 
   D.render = function (now) {
     const S = G.S;
-    if (!S || !ctx) return;
+    if (!S || !buf) return;
     const t = now / 1000;
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    ctx.clearRect(0, 0, W, H);
-    drawRoom(t);
+    if (roomKey !== S.faction || !roomC) buildRoom();
+    ctx = bctx; ctx.imageSmoothingEnabled = false;
+    ctx.globalAlpha = 1;
+    ctx.drawImage(roomC, 0, 0);
+    ctx.fillStyle = '#ffffff';
+    stars.forEach(([x, y, ph]) => { if (Math.sin(t * 2.2 + ph) > -0.2) ctx.fillRect(x, y, 1, 1); });
 
-    // 網格線（建造模式）
-    if (D.showGrid) for (let y = 0; y < G.ROWS; y++) for (let x = 0; x < G.COLS; x++) diamond(x, y, null, 'rgba(90,70,120,.28)');
-    // 建造預覽
+    // 建造模式：網格與預覽
+    const tileAt = (x, y) => { const [sx, sy] = P(x, y, 0); return [sx - 21, sy - 1]; };
+    if (D.showGrid) { ctx.globalAlpha = 0.35; for (let y = 0; y < G.ROWS; y++) for (let x = 0; x < G.COLS; x++) blit(diamondSprite('grid'), ...tileAt(x, y)); }
+    ctx.globalAlpha = 1;
     const hv = D.hover;
-    if (hv && hv.x >= 0 && hv.y >= 0 && hv.x < G.COLS && hv.y < G.ROWS) diamond(hv.x, hv.y, hv.ok ? 'rgba(90,209,122,.45)' : 'rgba(255,107,107,.45)');
+    if (hv && hv.x >= 0 && hv.y >= 0 && hv.x < G.COLS && hv.y < G.ROWS) { ctx.globalAlpha = 0.5; blit(diamondSprite(hv.ok ? 'ok' : 'bad'), ...tileAt(hv.x, hv.y)); ctx.globalAlpha = 1; }
+
+    // 家具影子（先畫，永遠在地上）
+    ctx.globalAlpha = 0.2;
+    S.furn.forEach(f => { const [x, y] = P(f.x, f.y, 0); blit(furnSprite(f.type, true), x - FAX, y - FAY); });
+    ctx.globalAlpha = 1;
 
     // 深度排序：x+y 越大越前面
     const list = [];
-    S.furn.forEach(f => list.push({ k: f.x + f.y, d: () => drawFurn(ctx, f.type, f.x, f.y) }));
-    if (hv && hv.ok && hv.type && hv.type !== 'remove') list.push({ k: hv.x + hv.y, d: () => { ctx.globalAlpha = 0.6; drawFurn(ctx, hv.type, hv.x, hv.y); ctx.globalAlpha = 1; } });
-    for (let i = 0; i < G.COLS; i++) if (i !== G.DOOR.x) list.push({ k: i + G.ROWS - 0.45, d: () => frontWall({ side: 'y', i }) });
-    for (let i = 0; i < G.ROWS; i++) list.push({ k: G.COLS + i - 0.45, d: () => frontWall({ side: 'x', i }) });
+    S.furn.forEach(f => list.push({ k: f.x + f.y, d: () => { const [x, y] = P(f.x, f.y, 0); blit(furnSprite(f.type), x - FAX, y - FAY); } }));
+    if (hv && hv.ok && hv.type && hv.type !== 'remove') list.push({ k: hv.x + hv.y, d: () => { ctx.globalAlpha = 0.6; const [x, y] = P(hv.x, hv.y, 0); blit(furnSprite(hv.type), x - FAX, y - FAY); ctx.globalAlpha = 1; } });
+    for (let i = 0; i < G.COLS; i++) if (i !== G.DOOR.x) list.push({ k: i + G.ROWS - 0.45, d: () => { const [x, y] = P(i, G.ROWS, 0); blit(glassSprite('y'), x - 24, y - 26); } });
+    for (let i = 0; i < G.ROWS; i++) list.push({ k: G.COLS + i - 0.45, d: () => { const [x, y] = P(G.COLS, i, 0); blit(glassSprite('x'), x - 24, y - 26); } });
     S.pets.forEach(p => list.push({ k: p.x + p.y + 0.02, d: () => {
-      const [x, y] = feet(p);
-      if (G.UI && G.UI.sel === p.id) { ell(ctx, x, y + T * 0.2, T * 0.38, T * 0.15); ctx.strokeStyle = '#ffd34d'; ctx.lineWidth = 3; ctx.stroke(); }
-      drawPet(ctx, p, x, y - T * 0.12, T * 0.36, petMode(p));
+      const [x, y] = feet(p), m = petMode(p), fr = PET_FR[m];
+      ctx.globalAlpha = 0.22; blit(shadowSprite(12), x - 7, y); ctx.globalAlpha = 1;
+      if (G.UI && G.UI.sel === p.id) blit(ringSprite(), x - 13, y - 4);
+      blit(petSprite(p, m, Math.floor(p.anim / fr[0]) % 4), x - SAX, y - PET_UP - SAY, (p.face || 1) < 0);
     } }));
     S.custs.forEach(c => list.push({ k: c.x + c.y + 0.01, d: () => {
-      const [x, y] = feet(c);
-      drawCust(ctx, c, x, y - T * 0.2, T * 0.42, custMode(c));
+      const [x, y] = feet(c), m = custMode(c), fr = CUST_FR[m];
+      ctx.globalAlpha = 0.22; blit(shadowSprite(10), x - 6, y); ctx.globalAlpha = 1;
+      blit(custSprite(c, m, fr ? Math.floor(c.anim / fr[0]) % 4 : 0), x - SAX, y - CUST_UP - SAY, (c.face || 1) < 0);
     } }));
     list.sort((a, b) => a.k - b.k).forEach(e => e.d());
 
     // 狀態條與圖示
     S.pets.forEach(p => {
-      const [x, y0] = feet(p), y = y0 - T * 0.12;
-      bar(x, y - T * 0.62, T * 0.5, p.fatigue / G.TIRED, fatColor(p.fatigue / G.TIRED));
+      const [x, y0] = feet(p), y = y0 - PET_UP;
+      bar(x, y - 17, 12, p.fatigue / G.TIRED, fatColor(p.fatigue / G.TIRED));
       const m = petMode(p);
-      const ic = m === 'sleep' ? (p.state === 'floor' ? '😩' : '💤') : m === 'eat' ? '🍖' : m === 'play' ? '🧶' : null;
-      if (ic) emoji(x + T * 0.34, y - T * 0.5 + Math.sin(p.anim * 3) * 2, ic, T * 0.28);
+      const ic = m === 'sleep' ? (p.state === 'floor' ? 'sweat' : 'zzz') : m === 'eat' ? 'food' : m === 'play' ? 'yarn' : null;
+      if (ic) icon(ic, x + 10, y - 16 + R(Math.sin(p.anim * 3)));
     });
     S.custs.forEach(c => {
       if (c.state === 'leave' || c.state === 'enter') return;
-      const [x, y0] = feet(c), y = y0 - T * 0.2;
-      if (c.state === 'petting') bar(x, y - T * 0.66, T * 0.5, c.sat / 100, '#ff7aa8');
-      else if (c.state === 'paying') { bar(x, y - T * 0.66, T * 0.5, c.payT, '#3ddc84'); emoji(x + T * 0.36, y - T * 0.6, '💳', T * 0.26); }
+      const [x, y0] = feet(c), y = y0 - CUST_UP;
+      if (c.state === 'petting') bar(x, y - 21, 12, c.sat / 100, '#ff7aa8');
+      else if (c.state === 'paying') { bar(x, y - 21, 12, c.payT, '#3ddc84'); icon('card', x + 11, y - 20); }
       else {
         const v = c.pat / c.maxPat;
-        bar(x, y - T * 0.66, T * 0.44, v, v > 0.5 ? '#9be7ff' : v > 0.25 ? '#f2c94c' : '#ff6b6b');
-        if (c.state !== 'queue') emoji(x + T * 0.36, y - T * 0.62, c.pref === 'cat' ? '🐱' : c.pref === 'dog' ? '🐶' : '💗', T * 0.26);
+        bar(x, y - 21, 12, v, v > 0.5 ? '#9be7ff' : v > 0.25 ? '#f2c94c' : '#ff6b6b');
+        if (c.state !== 'queue') icon(c.pref === 'cat' ? 'cat' : c.pref === 'dog' ? 'dog' : 'heart', x + 11, y - 20);
       }
     });
-    // 飄字
+    // 飄字／飄圖示
     G.FX.forEach(e => {
-      const k = e.t / e.life;
-      ctx.globalAlpha = 1 - k * k;
-      ctx.font = `bold ${Math.round(T * (e.big ? 0.4 : 0.3))}px ${FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      const [x, y0] = at(e.x, e.y, 0), y = y0 - k * T * 0.7;
-      ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(40,20,40,.7)'; ctx.strokeText(e.text, x, y);
-      ctx.fillStyle = e.color; ctx.fillText(e.text, x, y);
+      const k = e.t / e.life, [x, y0] = at(e.x, e.y, 0), y = y0 - 10 - k * 14;
+      ctx.globalAlpha = k > 0.7 ? (1 - k) / 0.3 : 1;
+      const spr = ICONS[e.text] ? iconSprite(e.text) : textSprite(e.text, e.color || '#ffffff');
+      blit(spr, x - spr.width / 2, y - spr.height / 2);
       ctx.globalAlpha = 1;
+    });
+
+    // 放大到畫面
+    vctx.setTransform(1, 0, 0, 1, 0, 0);
+    vctx.imageSmoothingEnabled = false;
+    vctx.drawImage(buf, 0, 0, AW * K, AH * K);
+    // 招牌文字（高解析度、斜貼牆面）
+    signs.forEach(s => {
+      const [x, y] = P(s.along, 0, s.z);
+      vctx.save(); vctx.translate(x * K, y * K); vctx.transform(1, 0.5, 0, 1, 0, 0);
+      vctx.font = `bold ${R(s.size * K)}px ${FONT}`; vctx.textAlign = 'center'; vctx.textBaseline = 'middle';
+      vctx.fillStyle = s.color;
+      const off = s.icon ? s.size * K * 0.7 : 0;
+      vctx.fillText(s.text, off, K);
+      if (s.icon) {
+        const ic = iconSprite(s.icon), tw = vctx.measureText(s.text).width;
+        vctx.drawImage(ic, -tw / 2 + off - ic.width * K * 1.1, -ic.height * K / 2, ic.width * K, ic.height * K);
+      }
+      vctx.restore();
     });
   };
 
-  // 點到哪隻貓狗（用螢幕距離）
+  // 點到哪隻貓狗（像素畫布座標）
   D.pickPetAt = function (clientX, clientY) {
-    const r = cv.getBoundingClientRect(), mx = clientX - r.left, my = clientY - r.top;
+    const r = cv.getBoundingClientRect(), mx = (clientX - r.left) * AW / r.width, my = (clientY - r.top) * AH / r.height;
     let best = null, bd = T * 0.6;
-    G.S.pets.forEach(p => { const [x, y] = feet(p); const d = Math.hypot(x - mx, y - T * 0.3 - my); if (d < bd) { bd = d; best = p; } });
+    G.S.pets.forEach(p => { const [x, y] = feet(p); const d = Math.hypot(x - mx, y - PET_UP - 6 - my); if (d < bd) { bd = d; best = p; } });
     return best;
   };
 })();

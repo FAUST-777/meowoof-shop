@@ -10,27 +10,35 @@
 <body>
 <div id="app">
   <header class="hud">
-    <div class="brand">🛸 喵汪星人吸貓擼狗店</div>
+    <div class="brand">喵汪星人吸貓擼狗店</div>
     <div class="hstats">
-      <span class="hstat">💰 <b id="hMoney">0</b></span>
-      <span class="hstat">📅 第 <b id="hDay">1</b> 天 <span class="dbar"><i id="hDayBar"></i></span></span>
-      <span class="hstat">⭐ <b id="hRep">0</b></span>
+      <span class="hstat"><img class="pxi" id="hCoin" alt=""> <b id="hMoney">0</b></span>
+      <span class="hstat">第 <b id="hDay">1</b> 天 <span class="dbar"><i id="hDayBar"></i></span></span>
+      <span class="hstat"><img class="pxi" id="hStar" alt=""> <b id="hRep">0</b></span>
     </div>
     <div class="speed">
-      <button data-speed="0" title="暫停（空白鍵）">⏸</button>
+      <button data-speed="0" title="暫停（空白鍵）">II</button>
       <button data-speed="1">1×</button>
       <button data-speed="2">2×</button>
       <button data-speed="4">4×</button>
     </div>
   </header>
   <main>
-    <div id="stage"><canvas id="cv"></canvas><div id="toast" hidden></div></div>
+    <div id="stage">
+      <div id="boardScroll"><div id="board">
+        <canvas id="cv"></canvas>
+        <div class="corner tl" id="cTL"></div><div class="corner tr" id="cTR"></div>
+        <div class="corner bl" id="cBL"></div><div class="corner br" id="cBR"></div>
+      </div></div>
+      <div class="cgrid" id="cgrid"></div>
+      <div id="toast" hidden></div>
+    </div>
     <aside id="panel">
       <nav class="tabs">
-        <button data-tab="shop">🏪 店況</button>
-        <button data-tab="build">🛠️ 建造</button>
-        <button data-tab="staff">🐾 員工</button>
-        <button data-tab="hire">📋 招募</button>
+        <button data-tab="shop">店況</button>
+        <button data-tab="build">建造</button>
+        <button data-tab="staff">員工</button>
+        <button data-tab="hire">招募</button>
       </nav>
       <div id="tabBody"></div>
     </aside>
