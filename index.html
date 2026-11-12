@@ -11,6 +11,7 @@
 <div id="app">
   <header class="hud">
     <div class="brand">喵汪星人吸貓擼狗店</div>
+    <div class="views"><button data-view="shop">店面</button><button data-view="map">台灣地圖</button></div>
     <div class="hstats">
       <span class="hstat"><img class="pxi" id="hCoin" alt=""> <b id="hMoney">0</b></span>
       <span class="hstat">第 <b id="hDay">1</b> 天 <span class="dbar"><i id="hDayBar"></i></span></span>
@@ -39,6 +40,7 @@
         <button data-tab="build">建造</button>
         <button data-tab="staff">員工</button>
         <button data-tab="hire">招募</button>
+        <button data-tab="fin">財報</button>
       </nav>
       <div id="tabBody"></div>
     </aside>
@@ -48,6 +50,7 @@
 
 <script src="js/data.js"></script>
 <script src="js/sim.js"></script>
+<script src="js/battle.js"></script>
 <script src="js/draw.js"></script>
 <script src="js/ui.js"></script>
 </body>

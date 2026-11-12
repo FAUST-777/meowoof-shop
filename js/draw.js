@@ -131,7 +131,19 @@
     box: { p: { b: '#d9a066', B: '#9c6532' }, m: ['bbbbbbb', 'bBBBBBb', 'bbbbbbb', 'b.....b', 'b.....b', 'bbbbbbb'] },
     chart: { p: { g: '#5ad17a', w: '#ffffff' }, m: ['......g', '.....gg', '..g.g.g', '.gggg..', 'gg.....', 'wwwwwww'] },
     shop: { p: { r: '#ff8fb0', w: '#ffffff', b: '#7d6bb5' }, m: ['rwrwrwr', 'rwrwrwr', 'bbbbbbb', 'bwwbwwb', 'bwwbwwb', 'bbbbbbb'] },
+    sword: { p: { w: '#e8eef5', b: '#8a5a3a', y: '#ffd34d' }, m: ['......w', '.....w.', '....w..', 'y..w...', '.yw....', '.by....', 'b..y...'] },
+    flag: { p: { r: '#ff6b6b', b: '#8a5a3a' }, m: ['brrrr', 'brrrr', 'brrr.', 'b....', 'b....', 'b....'] },
+    // 屬性
+    el_bone: { p: { w: '#f4efe0' }, m: ['.w...w.', 'wwwwwww', 'wwwwwww', '.w...w.'] },
+    el_phys: { p: { r: '#ff5a4f' }, m: ['r.r.r..', 'r.r.r..', '.r.r.r.', '.r.r.r.', '..r.r.r', '..r.r.r'] },
+    el_heal: { p: { g: '#4fd07a' }, m: ['..gg..', '..gg..', 'gggggg', 'gggggg', '..gg..', '..gg..'] },
+    el_shadow: { p: { p: '#a070ff' }, m: ['..ppp.', '.pp...', 'pp....', 'pp....', '.pp...', '..ppp.'] },
+    el_sonic: { p: { y: '#ffd34d' }, m: ['.y..y..', '..y..y.', '..y..y.', '..y..y.', '..y..y.', '.y..y..'] },
   };
+  // 地圖上的店（屋頂顏色：紅＝對手、金＝已收購、紫＝本店）
+  [['houseR', '#e85d5d'], ['houseG', '#ffc93c'], ['houseH', '#9b7ede']].forEach(([k, roof]) => {
+    ICONS[k] = { p: { r: roof, w: '#fffaf2', b: '#7cc7ff', d: '#8a5a3a' }, m: ['....r....', '...rrr...', '..rrrrr..', '.rrrrrrr.', 'rrrrrrrrr', '.wwwwwww.', '.wbwwwbw.', '.wwwddww.', '.wwwddww.'] };
+  });
   const iconCache = {};
   function iconSprite(name) {
     if (iconCache[name]) return iconCache[name];
@@ -440,7 +452,7 @@
       const c = mk(42, 22), x = c.getContext('2d');
       poly(x, [[21, 1], [41, 11], [21, 21], [1, 11]]);
       if (kind === 'grid') { x.strokeStyle = '#6e508c'; x.lineWidth = 1; x.stroke(); return pixelize(c, { k: 1 }); }
-      x.fillStyle = kind === 'ok' ? '#5ad17a' : '#ff6b6b'; x.fill();
+      x.fillStyle = { ok: '#5ad17a', bad: '#ff6b6b', sel: '#ffd34d', blue: '#5aa9e6' }[kind] || '#ff6b6b'; x.fill();
       return pixelize(c, { k: 1 });
     });
   }
@@ -603,6 +615,168 @@
       }
       vctx.restore();
     });
+  };
+
+  // ================= 台灣地圖 =================
+  const mapXY = (lon, lat) => [R(236 + (lon - 120.85) * 72), R(146 - (lat - 23.55) * 80)];
+  let mapC = null;
+  function buildMap() {
+    mapC = mk(AW, AH); const c = mapC.getContext('2d');
+    c.fillStyle = '#2d5d8f'; c.fillRect(0, 0, AW, AH);
+    const rand = G.rng(7);
+    c.fillStyle = '#4a7fb5';
+    for (let i = 0; i < 160; i++) c.fillRect(R(rand() * AW), R(rand() * AH), 3, 1);
+    const land = pts => { c.beginPath(); pts.forEach(([lo, la], i) => { const [x, y] = mapXY(lo, la); if (i) c.lineTo(x, y); else c.moveTo(x, y); }); c.closePath(); };
+    [G.TAIWAN, G.PENGHU].forEach(pts => { land(pts); c.lineWidth = 5; c.strokeStyle = '#f1e2c8'; c.stroke(); c.fillStyle = '#7bc96f'; c.fill(); });
+    // 西部平原比較淺
+    c.save(); land(G.TAIWAN); c.clip();
+    c.fillStyle = '#9bd67f';
+    G.TAIWAN.forEach(([lo, la]) => { if (lo < 120.9) { const [x, y] = mapXY(lo + 0.12, la); ell(c, x, y, 16, 10); c.fill(); } });
+    c.restore();
+    // 中央山脈
+    const ridge = [[121.5, 24.72], [121.35, 24.48], [121.22, 24.22], [121.1, 23.95], [121.02, 23.68], [120.95, 23.4], [120.9, 23.12], [120.86, 22.84], [120.82, 22.55], [120.78, 22.28]];
+    ridge.forEach(([lo, la], i) => {
+      const [x, y] = mapXY(lo, la), h = i > 1 && i < 7 ? 9 : 7;
+      c.fillStyle = '#3f8a52'; c.beginPath(); c.moveTo(x - h, y + 5); c.lineTo(x, y - h); c.lineTo(x + h, y + 5); c.closePath(); c.fill();
+      c.fillStyle = '#2f6e45'; c.beginPath(); c.moveTo(x, y - h); c.lineTo(x + h, y + 5); c.lineTo(x + 2, y + 5); c.closePath(); c.fill();
+      if (i > 2 && i < 6) { c.fillStyle = '#ffffff'; c.beginPath(); c.moveTo(x - 3, y - h + 4); c.lineTo(x, y - h); c.lineTo(x + 3, y - h + 4); c.closePath(); c.fill(); }
+    });
+    pixelize(mapC, { k: 16 });
+  }
+  D.renderMap = function (now, selId) {
+    const S = G.S;
+    if (!S || !buf) return;
+    if (!mapC) buildMap();
+    ctx = bctx; ctx.imageSmoothingEnabled = false; ctx.globalAlpha = 1;
+    ctx.drawImage(mapC, 0, 0);
+    const t = now / 1000, labels = [];
+    const mark = (lon, lat, ic, sel, owned) => {
+      const [x, y] = mapXY(lon, lat);
+      if (sel && Math.floor(t * 3) % 2 === 0) blit(ringSprite(), x - 13, y - 1);
+      icon(ic, x, y - 4);
+      if (owned) icon('flag', x + 5, y - 11);
+      return [x, y];
+    };
+    const [hx, hy] = mark(G.HOME.lon, G.HOME.lat, 'houseH', false);
+    icon('star', hx, hy - 15 + R(Math.sin(t * 3)));
+    labels.push({ x: hx, y: hy + 7, text: '台北本店', color: '#e8dcff' });
+    G.RIVALS.forEach(r => {
+      const w = S.world.shops[r.id];
+      const [x, y] = mark(r.lon, r.lat, w.owned ? 'houseG' : 'houseR', r.id === selId, w.owned);
+      const text = w.owned ? r.city : `${r.city} Lv${r.lvl}`, color = w.owned ? '#ffd34d' : '#ffffff';
+      // lab：標籤放左邊／右邊（北部店家太擠）
+      if (r.lab === 'l') labels.push({ x: x - 7, y: y - 7, text, color, align: 'right' });
+      else if (r.lab === 'r') labels.push({ x: x + 7, y: y - 7, text, color, align: 'left' });
+      else labels.push({ x, y: y + 7, text, color });
+    });
+    vctx.setTransform(1, 0, 0, 1, 0, 0); vctx.imageSmoothingEnabled = false;
+    vctx.drawImage(buf, 0, 0, AW * K, AH * K);
+    vctx.font = `bold ${R(5.2 * K)}px ${FONT}`; vctx.textAlign = 'center'; vctx.textBaseline = 'top';
+    vctx.lineJoin = 'round'; vctx.lineWidth = Math.max(2, K * 1.2); vctx.strokeStyle = '#1d1840';
+    labels.forEach(l => { vctx.textAlign = l.align || 'center'; vctx.strokeText(l.text, l.x * K, l.y * K); vctx.fillStyle = l.color; vctx.fillText(l.text, l.x * K, l.y * K); });
+  };
+  D.pickRivalAt = function (clientX, clientY) {
+    const r = cv.getBoundingClientRect(), mx = (clientX - r.left) * AW / r.width, my = (clientY - r.top) * AH / r.height;
+    let best = null, bd = 11;
+    G.RIVALS.forEach(rv => { const [x, y] = mapXY(rv.lon, rv.lat); const d = Math.hypot(x - mx, y - 4 - my); if (d < bd) { bd = d; best = rv; } });
+    return best;
+  };
+
+  // ================= 戰場（九宮格對九宮格）=================
+  // 戰場畫在一半大小的畫布，再放大 2 倍 → 角色看起來比店裡大
+  const BW = AW / 2, BH = AH / 2;
+  const BVW = { hw: HW, hh: HW / 2, zu: HW * 1.2, ox: 158, oy: 36 };
+  let bbuf = null, bbctx = null, fieldC = null;
+  // 我方在左下（y 4~6，4 是前排），對手在右上（y 0~2，2 是前排）；x＝路（0 左～2 右）
+  const cellWorld = (side, row, lane) => (side === 0 ? [lane, 4 + row] : [lane, 2 - row]);
+  D.cellWorld = cellWorld;
+  function buildField() {
+    fieldC = mk(BW, BH); const c = fieldC.getContext('2d');
+    const keep = V; V = BVW;
+    c.fillStyle = '#7a6a55'; c.fillRect(0, 0, BW, BH);
+    for (let y = -8; y < 14; y++) for (let x = -8; x < 12; x++) {
+      const n = (x * 7 + y * 13 + 40) % 5;
+      face(c, [P(x, y, 0), P(x + 1, y, 0), P(x + 1, y + 1, 0), P(x, y + 1, 0)], n === 0 ? '#cdb892' : (x + y) % 2 ? '#dcc8a0' : '#e6d4ad', '#c2ab83');
+    }
+    // 路邊裝飾
+    box(c, -2.6, 0.4, 0.8, 0.8, 0, 0.55, '#c98b5a'); box(c, -2.5, 1.4, 0.6, 0.6, 0, 0.4, '#d9a066');
+    box(c, 4.4, 5.6, 0.8, 0.8, 0, 0.55, '#c98b5a'); box(c, 4.5, 4.6, 0.6, 0.6, 0, 0.4, '#d9a066');
+    cyl(c, 4.6, 1.2, 0, 0.5, 0.25, '#7bc96f', '#4a9a5a'); cyl(c, -1.6, 6.4, 0, 0.5, 0.25, '#7bc96f', '#4a9a5a');
+    // 雙方九宮格框
+    [[0, '#3f7fd0'], [1, '#d04545']].forEach(([side, col]) => {
+      for (let r = 0; r < 3; r++) for (let l = 0; l < 3; l++) {
+        const [x, y] = cellWorld(side, r, l);
+        poly(c, [P(x + 0.05, y + 0.05, 0), P(x + 0.95, y + 0.05, 0), P(x + 0.95, y + 0.95, 0), P(x + 0.05, y + 0.95, 0)]);
+        c.strokeStyle = col; c.lineWidth = 1.2; c.stroke();
+      }
+    });
+    V = keep;
+    pixelize(fieldC, { k: 18 });
+  }
+  // sc = { units, highlight:[{side,row,lane,kind,alpha}], actor:{side,cell,lunge}, flash:Set, fx:[{wx,wy,text,color,k}], bursts:[{wx,wy,color,k}], banner, names }
+  D.renderBattle = function (now, sc) {
+    if (!buf) return;
+    if (!bbuf) { bbuf = mk(BW, BH); bbctx = bbuf.getContext('2d'); }
+    if (!fieldC) buildField();
+    const keepV = V; V = BVW; ctx = bbctx;
+    ctx.imageSmoothingEnabled = false; ctx.globalAlpha = 1;
+    ctx.drawImage(fieldC, 0, 0);
+    (sc.highlight || []).forEach(h => {
+      const [x, y] = cellWorld(h.side, h.row, h.lane), [sx, sy] = P(x, y, 0);
+      ctx.globalAlpha = h.alpha || 0.45; blit(diamondSprite(h.kind || 'sel'), sx - 21, sy - 1);
+    });
+    ctx.globalAlpha = 1;
+    const list = sc.units.map(u => {
+      const [x, y] = cellWorld(u.side, u.row, u.lane);
+      let wx = x + 0.5, wy = y + 0.5;
+      if (sc.actor && sc.actor.side === u.side && sc.actor.cell === u.cell) { const d = sc.actor.lunge * 0.5; wy += u.side === 0 ? -d : d; }
+      return { u, wx, wy };
+    }).sort((a, b) => a.wx + a.wy - (b.wx + b.wy));
+    list.forEach(({ u, wx, wy }) => {
+      const [sx, sy] = P(wx, wy, 0);
+      ctx.globalAlpha = 0.22; blit(shadowSprite(12), sx - 7, sy); ctx.globalAlpha = 1;
+      if (u.hp <= 0) { ctx.globalAlpha = 0.45; blit(petSprite(u, 'sleep', 0), sx - SAX, sy - PET_UP - SAY, u.side === 1); ctx.globalAlpha = 1; return; }
+      if (sc.flash && sc.flash.has(u.side + ':' + u.cell) && Math.floor(now / 70) % 2) return;
+      const f = Math.floor((now / 1000 + u.cell * 0.37) / PET_FR.sit[0]) % 4;
+      blit(petSprite(u, sc.actor && sc.actor.side === u.side && sc.actor.cell === u.cell ? 'happy' : 'sit', f), sx - SAX, sy - PET_UP - SAY, u.side === 1);
+    });
+    list.forEach(({ u, wx, wy }) => {
+      if (u.hp <= 0) return;
+      const [sx, sy] = P(wx, wy, 0), y = sy - PET_UP;
+      bar(sx + 2, y - 18, 14, u.hp / u.maxHp, u.side === 0 ? '#5ad17a' : '#ff6b6b');
+      icon('el_' + u.el, sx - 9, y - 17);
+    });
+    (sc.bursts || []).forEach(b => {
+      const [sx, sy] = P(b.wx, b.wy, 0), r = 3 + b.k * 9;
+      ctx.fillStyle = b.color;
+      for (let a = 0; a < 8; a++) { const ang = a * Math.PI / 4 + b.k; ctx.fillRect(R(sx + Math.cos(ang) * r), R(sy - 12 + Math.sin(ang) * r * 0.6), 2, 2); }
+    });
+    (sc.fx || []).forEach(e => {
+      const [sx, sy] = P(e.wx, e.wy, 0), spr = textSprite(e.text, e.color);
+      ctx.globalAlpha = e.k > 0.7 ? (1 - e.k) / 0.3 : 1;
+      blit(spr, sx - spr.width / 2, sy - 34 - e.k * 10);
+      ctx.globalAlpha = 1;
+    });
+    V = keepV; ctx = bctx;
+    vctx.setTransform(1, 0, 0, 1, 0, 0); vctx.imageSmoothingEnabled = false;
+    vctx.drawImage(bbuf, 0, 0, BW * 2 * K, BH * 2 * K);
+    const S2 = 2 * K;
+    vctx.textAlign = 'center'; vctx.lineJoin = 'round';
+    if (sc.names) {
+      vctx.font = `bold ${R(3.6 * S2)}px ${FONT}`; vctx.textBaseline = 'top'; vctx.lineWidth = Math.max(2, S2 * 0.9); vctx.strokeStyle = '#1d1840';
+      list.forEach(({ u, wx, wy }) => {
+        V = BVW; const [sx, sy] = P(wx, wy, 0); V = keepV;
+        const txt = `${u.name} Lv${u.lvl}`;
+        vctx.strokeText(txt, sx * S2, (sy + 4) * S2); vctx.fillStyle = u.side === 0 ? '#cfe6ff' : '#ffd0d0'; vctx.fillText(txt, sx * S2, (sy + 4) * S2);
+      });
+    }
+    if (sc.banner) {
+      vctx.font = `bold ${R(7 * S2)}px ${FONT}`; vctx.textBaseline = 'middle';
+      const w = vctx.measureText(sc.banner).width + 16 * K, x = Math.max(w / 2 + 4 * K, 72 * S2), y = 12 * S2;
+      vctx.fillStyle = 'rgba(29,24,64,.88)'; vctx.fillRect(x - w / 2, y - 7 * S2, w, 14 * S2);
+      vctx.strokeStyle = sc.bannerColor || '#ffd34d'; vctx.lineWidth = K; vctx.strokeRect(x - w / 2, y - 7 * S2, w, 14 * S2);
+      vctx.fillStyle = sc.bannerColor || '#ffd34d'; vctx.fillText(sc.banner, x, y + K * 0.5);
+    }
   };
 
   // 點到哪隻貓狗（像素畫布座標）

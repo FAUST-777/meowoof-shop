@@ -126,8 +126,15 @@
   sim.petRate = petRate; sim.cashDur = cashDur;
 
   // ---------------- 新遊戲 / 存讀檔 ----------------
-  const newStats = () => ({ served: 0, angry: 0, income: 0, spent: 0 });
-  const newTotal = () => ({ served: 0, income: 0, spent: 0, wages: 0 });
+  const newStats = () => ({ served: 0, angry: 0, income: 0, spent: 0, battle: 0 });
+  const newTotal = () => ({ served: 0, income: 0, spent: 0, wages: 0, battle: 0, branch: 0 });
+  function ensureWorld() {
+    S.world = S.world || { shops: {} };
+    G.RIVALS.forEach(r => { if (!S.world.shops[r.id]) S.world.shops[r.id] = { cash: r.cash, owned: false, wins: 0, losses: 0 }; });
+    S.team = S.team || { form: 'arrow', slots: [null, null, null, null, null] };
+    S.pets.concat(S.cand).forEach(p => { if (!p.bt) p.bt = G.makeBattle(Math.random, 1); });
+  }
+  sim.ownedCount = () => G.RIVALS.filter(r => S.world.shops[r.id].owned).length;
 
   function initPet(p) {
     p.x = G.DOOR.x; p.y = G.DOOR.y; p.path = []; p.state = 'idle'; p.target = null;
@@ -142,8 +149,9 @@
   }
   function rollCandidates() {
     const sp = G.FACTIONS[S.faction].species;
+    const lvl = S.world ? 1 + Math.floor(sim.ownedCount() * 0.6) : 1; // 收購越多，應徵者等級越高
     S.cand = [];
-    for (let i = 0; i < 4; i++) S.cand.push(G.makePet(pick(sp)));
+    for (let i = 0; i < 4; i++) S.cand.push(G.makePet(pick(sp), { lvl }));
   }
 
   sim.newGame = function (faction) {
@@ -158,11 +166,12 @@
       p.id = S.nextId++;
       S.pets.push(initPet(p));
     });
+    ensureWorld();
     rollCandidates();
     G.FX.length = 0;
   };
 
-  const PET_KEEP = ['id', 'name', 'species', 'coat', 'stats', 'trait', 'wage', 'fatigue', 'role'];
+  const PET_KEEP = ['id', 'name', 'species', 'coat', 'stats', 'trait', 'wage', 'fatigue', 'role', 'bt'];
   sim.serialize = function () {
     const o = {};
     Object.keys(S).forEach(k => { if (k !== 'custs' && k !== 'furn' && k !== 'pets') o[k] = S[k]; });
@@ -176,6 +185,7 @@
     S.custs = []; S.paused = false;
     S.furn.forEach(f => { f.pet = null; f.cust = null; if (f.type === 'counter') f.queue = []; });
     S.pets.forEach(initPet);
+    ensureWorld();
     rebuildGrid();
     G.FX.length = 0;
   };
@@ -466,18 +476,21 @@
     for (let i = G.FX.length - 1; i >= 0; i--) if (G.FX[i].t >= G.FX[i].life) G.FX.splice(i, 1);
     if (S.t >= G.DAY_LEN) endDay();
   };
+  sim.spendBattle = function (n) { S.money += n; S.stats.battle += n; S.total.battle += n; };
 
   function endDay() {
     const wages = S.pets.reduce((a, p) => a + p.wage, 0);
-    S.money -= wages; S.total.wages += wages;
+    const branch = G.RIVALS.filter(r => S.world.shops[r.id].owned).reduce((a, r) => a + G.branchIncome(r), 0);
+    S.money += branch - wages; S.total.wages += wages; S.total.branch += branch;
     const st = S.stats;
-    const rec = { day: S.day, income: st.income, wages, spent: st.spent, served: st.served, angry: st.angry, op: st.income - wages, net: st.income - wages - st.spent };
-    S.hist.push(rec); if (S.hist.length > 30) S.hist.shift();
-    const sum = Object.assign({ rep: S.rep, money: S.money, avg: sim.metrics().avgOp }, rec);
+    const rec = {
+      day: S.day, income: st.income, battle: st.battle, branch, wages, spent: st.spent, served: st.served, angry: st.angry,
+      op: st.income - wages, net: st.income + st.battle + branch - wages - st.spent, cash: S.money,
+    };
+    S.hist.push(rec); if (S.hist.length > 60) S.hist.shift();
     S.day++; S.t = 0; S.stats = newStats();
     rollCandidates();
-    S.paused = true;
-    G.emit('dayEnd', sum);
+    G.emit('dayEnd', rec);
   }
 
   // ---------------- 玩家操作 ----------------
@@ -492,7 +505,9 @@
     const wages = sim.dailyWages();
     return {
       money: S.money, income: S.stats.income, spent: S.stats.spent,
-      estNet: S.stats.income - S.stats.spent - wages,
+      battle: S.stats.battle, owned: sim.ownedCount(),
+      branch: G.RIVALS.filter(r => S.world.shops[r.id].owned).reduce((a, r) => a + G.branchIncome(r), 0),
+      estNet: S.stats.income + S.stats.battle - S.stats.spent - wages + G.RIVALS.filter(r => S.world.shops[r.id].owned).reduce((a, r) => a + G.branchIncome(r), 0),
       wages, staff: S.pets.length,
       furnValue: S.furn.reduce((a, f) => a + G.FURN[f.type].cost, 0),
       totalCost: S.total.spent + S.total.wages,
@@ -521,6 +536,7 @@
     if (!p) return;
     releasePet(p);
     S.pets = S.pets.filter(q => q !== p);
+    S.team.slots = S.team.slots.map(x => (x === id ? null : x));
   };
   sim.setRole = function (id, role) { const p = petById(id); if (p) p.role = role; };
   sim.reroll = function () {
