@@ -231,7 +231,7 @@
       D.hover = { x: t.x, y: t.y, type: UI.tool, ok: G.sim.canPlace(UI.tool, t.x, t.y) === 'ok' };
       return;
     }
-    const p = D.pickPet(t.wx, t.wy);
+    const p = D.pickPetAt(e.clientX, e.clientY);
     if (p) { UI.sel = p.id; UI.tab = 'staff'; renderPanel(); const el = document.querySelector(`[data-pid="${p.id}"]`); if (el) el.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }
     else if (UI.sel) { UI.sel = null; if (UI.tab === 'staff') renderPanel(); }
   }
@@ -243,10 +243,11 @@
   }
 
   function fitStage() {
-    const st = $('#stage');
-    if (window.innerWidth <= 820) st.style.height = Math.round(Math.min(st.clientWidth * D.ratio(), window.innerHeight * 0.66)) + 'px';
-    else st.style.height = '';
-    D.layout();
+    const st = $('#stage'), mobile = window.innerWidth <= 820;
+    st.classList.toggle('mobile', mobile);
+    st.style.height = '';
+    const r = D.layout(mobile);
+    if (mobile) { st.style.height = Math.round(r.H + 8) + 'px'; st.scrollLeft = (r.W + 8 - st.clientWidth) / 2; }
   }
 
   // ---------------- 主迴圈 ----------------
@@ -269,7 +270,7 @@
     document.addEventListener('click', onClick);
     const cv = $('#cv');
     D.init(cv);
-    cv.addEventListener('pointerdown', onCanvasDown);
+    cv.addEventListener('click', onCanvasDown); // 用 click：手機滑動畫面時不會誤觸
     cv.addEventListener('pointermove', onCanvasMove);
     cv.addEventListener('pointerleave', () => { if (UI.tool) D.hover = null; });
     window.addEventListener('resize', fitStage);

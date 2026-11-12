@@ -107,7 +107,7 @@
     let d = speed * dt;
     while (d > 0 && a.path && a.path.length) {
       const t = a.path[0], dx = t.x - a.x, dy = t.y - a.y, dist = Math.hypot(dx, dy);
-      if (Math.abs(dx) > 0.01) a.face = dx > 0 ? 1 : -1;
+      const sd = dx - dy; if (Math.abs(sd) > 0.01) a.face = sd > 0 ? 1 : -1; // 等角視角：螢幕左右＝x-y
       if (dist <= d) { a.x = t.x; a.y = t.y; a.path.shift(); d -= dist; }
       else { a.x += dx / dist * d; a.y += dy / dist * d; d = 0; }
     }
@@ -417,8 +417,7 @@
       case 'petting': {
         const p = f && petById(f.pet);
         if (!p || p.state !== 'post') { c.state = 'atStation'; break; }
-        c.face = f.x >= c.x ? 1 : -1;
-        if (Math.abs(f.x - c.x) < 0.1) c.face = 1;
+        c.face = (f.x - f.y) >= (c.x - c.y) ? 1 : -1;
         c.sat += petRate(p) * dt;
         p.fatigue = Math.min(130, p.fatigue + tireRate(p) * dt);
         c.heartT -= dt;
@@ -440,7 +439,7 @@
       case 'paying': {
         const p = f && petById(f.pet);
         if (!p || p.state !== 'post') { c.state = 'queue'; break; }
-        c.face = f.x >= c.x ? 1 : -1;
+        c.face = (f.x - f.y) >= (c.x - c.y) ? 1 : -1;
         c.payT += dt / cashDur(p);
         if (c.payT >= 1) { p.fatigue = Math.min(130, p.fatigue + 3 * tireMul(p)); payUp(c); }
         break;
