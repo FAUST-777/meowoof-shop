@@ -725,15 +725,12 @@
   function buildField() {
     fieldC = mk(BW, BH); const c = fieldC.getContext('2d');
     const keep = V; V = BVW;
-    c.fillStyle = '#7a6a55'; c.fillRect(0, 0, BW, BH);
+    // 第 8 輪：深灰黑地板、拿掉周圍雜物，讓角色和格子更清楚
+    c.fillStyle = '#16161a'; c.fillRect(0, 0, BW, BH);
     for (let y = -8; y < 14; y++) for (let x = -8; x < 12; x++) {
       const n = (x * 7 + y * 13 + 40) % 5;
-      face(c, [P(x, y, 0), P(x + 1, y, 0), P(x + 1, y + 1, 0), P(x, y + 1, 0)], n === 0 ? '#cdb892' : (x + y) % 2 ? '#dcc8a0' : '#e6d4ad', '#c2ab83');
+      face(c, [P(x, y, 0), P(x + 1, y, 0), P(x + 1, y + 1, 0), P(x, y + 1, 0)], n === 0 ? '#2b2b31' : (x + y) % 2 ? '#26262b' : '#212125', '#1a1a1e');
     }
-    // 路邊裝飾
-    box(c, -2.6, 0.4, 0.8, 0.8, 0, 0.55, '#c98b5a'); box(c, -2.5, 1.4, 0.6, 0.6, 0, 0.4, '#d9a066');
-    box(c, 4.4, 5.6, 0.8, 0.8, 0, 0.55, '#c98b5a'); box(c, 4.5, 4.6, 0.6, 0.6, 0, 0.4, '#d9a066');
-    cyl(c, 4.6, 1.2, 0, 0.5, 0.25, '#7bc96f', '#4a9a5a'); cyl(c, -1.6, 6.4, 0, 0.5, 0.25, '#7bc96f', '#4a9a5a');
     // 雙方九宮格框
     [[0, '#3f7fd0'], [1, '#d04545']].forEach(([side, col]) => {
       for (let cl = 0; cl < 2; cl++) for (let r = 0; r < 3; r++) {
