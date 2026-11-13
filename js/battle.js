@@ -52,7 +52,7 @@
       const st = B.stats(m.bt);
       return {
         side, cell, col: Math.floor(cell / 3), row: cell % 3, id: m.id, name: m.name, species: m.species, coat: m.coat, role: m.role || 'service',
-        el: m.bt.el, skill: m.bt.skill, talent: m.bt.talent, lvl: m.bt.lvl, atk: st.atk, def: st.def, maxHp: st.maxHp, hp: st.maxHp, st: {}, nineUsed: false,
+        el: m.bt.el, skill: m.bt.skill, talent: m.bt.talent, lvl: m.bt.lvl, atk: st.atk, def: st.def, maxHp: st.maxHp, hp: st.maxHp, st: {},
       };
     }).filter(Boolean);
     // 群狗：每隻其他狗隊友 +8% 攻擊
@@ -118,7 +118,6 @@
     function hurt(t, dmg, h) {
       if (t.st.shield) { const a = Math.min(t.st.shield, dmg); t.st.shield -= a; dmg -= a; h.absorb = a; if (!t.st.shield) delete t.st.shield; }
       t.hp = Math.max(0, t.hp - dmg);
-      if (t.hp === 0 && t.talent === 'nine' && !t.nineUsed) { t.nineUsed = true; t.hp = 1; h.nine = true; }
       return dmg;
     }
 
@@ -162,7 +161,8 @@
           if (u.talent === 'hunter' && t.hp < t.maxHp / 2) mul *= 1.35;
           if (t.st.mark) { mul *= 1.4; delete t.st.mark; }
           if (t.talent === 'tough') mul *= 0.85;
-          const def = t.st.broken ? t.def * 0.5 : t.def;
+          let def = t.st.broken ? t.def * 0.5 : t.def;
+          if (t.talent === 'nine' && t.hp < t.maxHp * G.NINE.hp) { def *= G.NINE.def; h.nine = true; }
           const raw = Math.max(1, Math.round(atkOf(u) * sk.pow * mul * 60 / (60 + def) * rnd()));
           h.dmg = hurt(t, raw, h);
           // 肉肚護盾反彈

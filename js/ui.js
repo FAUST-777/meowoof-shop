@@ -348,7 +348,7 @@
       else if (h.shield != null) { text = 'st_shield'; line = `${u.name} 護盾 ${h.shield}${ev.area === 'guardSelf' ? '・嘲諷' : ''}`; }
       else {
         text = '-' + h.dmg; col = h.combo ? '#ff4f9a' : ev.kind === 'bleed' ? '#ff4d4d' : '#ffffff';
-        line = `${u.name} -${h.dmg}${h.absorb ? `（盾擋 ${h.absorb}）` : ''}${h.combo ? `【${h.combo}】` : ''}${h.st ? `・${ST_NAME(h.st)}` : ''}${h.st2 ? `・${ST_NAME(h.st2)}` : ''}${h.reflect ? `・反彈 ${h.reflect}` : ''}${h.nine ? '・九命撐住！' : ''}${h.ko ? '・倒下' : ''}`;
+        line = `${u.name} -${h.dmg}${h.absorb ? `（盾擋 ${h.absorb}）` : ''}${h.combo ? `【${h.combo}】` : ''}${h.st ? `・${ST_NAME(h.st)}` : ''}${h.st2 ? `・${ST_NAME(h.st2)}` : ''}${h.reflect ? `・反彈 ${h.reflect}` : ''}${h.nine ? '・九命硬化' : ''}${h.ko ? '・倒下' : ''}`;
       }
       BP.fx.push({ wx, wy, text, color: col, k: 0 });
       BP.bursts.push({ wx, wy, color: h.heal != null ? '#7cf0a0' : color, k: 0 });

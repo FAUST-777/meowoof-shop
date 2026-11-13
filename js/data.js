@@ -191,7 +191,8 @@ window.G = window.G || {};
     shield: { name: '護盾', color: '#ffb3c7', desc: '先扣護盾；被打時反彈 25%' },
     taunt: { name: '嘲諷', color: '#ff9f43', t: 2, desc: '敵人的單體攻擊都打牠' },
   };
-  G.BLEED_RATE = 0.35;   // 流血每次＝施加者攻擊 × 0.35
+  G.BLEED_RATE = 0.35;
+  G.NINE = { hp: 0.75, def: 1.5 };   // 九命：HP 低於 75% 時防禦 ×1.5（第 8 輪改）   // 流血每次＝施加者攻擊 × 0.35
   // 組合技：攻方屬性 × 目標狀態
   G.COMBOS = [
     { el: 'fang', st: 'bleed', mul: 2, name: '撕裂', desc: '牙系打流血中的目標，傷害 ×2' },
@@ -203,7 +204,7 @@ window.G = window.G || {};
   ];
   // 種族天賦（每隻隨機一種）
   G.TALENTS = {
-    nine: { sp: 'cat', name: '九命', desc: '第一次被打倒時留 1 HP' },
+    nine: { sp: 'cat', name: '九命', desc: 'HP 75% 以下時，防禦 +50%' },
     agile: { sp: 'cat', name: '輕巧', desc: '15% 閃避攻擊' },
     hunter: { sp: 'cat', name: '獵手', desc: '打 HP 低於一半的目標，傷害 +35%' },
     loyal: { sp: 'dog', name: '忠犬', desc: '每有一隻隊友倒下，攻擊 +20%' },
