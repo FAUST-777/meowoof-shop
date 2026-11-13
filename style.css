@@ -108,6 +108,21 @@ main { flex: 1; display: flex; min-height: 0; }
 .mbox h2 { margin: 0 0 6px; }
 .mbox h3 { margin: 14px 0 8px; font-size: 15px; }
 .lead { color: var(--muted); margin: 0; }
+.mhead { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.mhead h2 { margin: 0; }
+.tog { display: flex; align-items: center; gap: 6px; font-weight: bold; cursor: pointer; }
+.tog input { width: 18px; height: 18px; }
+.vol { display: flex; align-items: center; gap: 8px; margin: 8px 0; }
+.vol input { flex: 1; }
+.vol b { min-width: 2.5em; text-align: right; }
+a.donate { display: inline-block; background: #0070ba; color: #fff; font-weight: bold; padding: 6px 14px; border: 2px solid var(--line); box-shadow: 2px 2px 0 #000; text-decoration: none; }
+.mbox textarea { width: 100%; min-height: 64px; font: 12px monospace; margin: 6px 0; border: 2px solid var(--line); padding: 4px; }
+.filebtn { display: inline-block; cursor: pointer; padding: 4px 12px; border: 2px solid var(--line); background: #fff; font-weight: bold; box-shadow: 2px 2px 0 var(--line); }
+.filebtn input { display: none; }
+#impCheck { margin-top: 8px; padding: 8px; border: 2px dashed var(--main); }
+.impbox { margin-top: 14px; font-size: 13px; }
+.impbox summary { cursor: pointer; color: var(--main); font-weight: bold; }
+button.gear { margin-left: 6px; }
 .fgrid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
 .fcard { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 12px 8px; text-align: center; }
 .fcard img { height: 36px; }

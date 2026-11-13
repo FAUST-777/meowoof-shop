@@ -24,6 +24,7 @@ window.G = window.G || {};
   G.MAX_STAFF = 12;
   G.MAX_CUSTS = 18;
   G.REROLL_COST = 30;
+  G.DONATE_URL = 'https://www.paypal.com/paypalme/doge9687';   // 斗內連結（清空＝隱藏斗內區，上架商店版用）
   G.BASE_PRICE = 25;     // 一組客人基本消費
   G.PATIENCE = 45;       // 客人耐心（秒）
   G.TIRED = 100;         // 疲勞到這裡就要去休息

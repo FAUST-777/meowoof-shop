@@ -3,7 +3,11 @@
   const G = window.G, D = G.DRAW, B = G.battle;
   const $ = s => document.querySelector(s);
   const UI = G.UI = { view: 'shop', tab: 'shop', tool: null, speed: 1, sel: null, rival: null, modPet: null, look: null, troll: null, adDays: {} };
-  const SAVE_KEY = 'meowoof-save-v1';
+  const SAVE_KEY = 'meowoof-save-v1', SET_KEY = 'meowoof-settings';
+  // 設定（音樂開關、音量）存在另一個 key，重新開店也不會清掉
+  G.settings = { bgmOn: true, bgmVol: 50 };
+  try { Object.assign(G.settings, JSON.parse(localStorage.getItem(SET_KEY) || '{}')); } catch (e) { /* 略 */ }
+  const saveSettings = () => { try { localStorage.setItem(SET_KEY, JSON.stringify(G.settings)); } catch (e) { /* 略 */ } if (G.BGM) G.BGM.update(); };
   let modalOpen = false, fireArm = null, resetArm = false, toastT = null, BP = null;
   const ic = (name, s) => `<img class="pxi" src="${D.iconURL(name, s || 2)}" alt="">`;
   const money = v => (v < 0 ? '-$' : '$') + Math.abs(v);
@@ -15,6 +19,83 @@
     try { const s = localStorage.getItem(SAVE_KEY); if (s) { G.sim.load(JSON.parse(s)); return true; } } catch (e) { /* 壞檔就重開 */ }
     return false;
   }
+  // ---- 第 8 輪：存檔匯出／匯入（換裝置用）----
+  // 代碼：MEOWOOF-SAVE1Z:＋base64(gzip(JSON))；瀏覽器不支援壓縮時用 MEOWOOF-SAVE1:＋base64(JSON)
+  const b64 = bytes => { let s = ''; for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000)); return btoa(s); };
+  const unb64 = str => Uint8Array.from(atob(str), c => c.charCodeAt(0));
+  async function exportCode() {
+    save();
+    const json = G.sim.serialize(), raw = new TextEncoder().encode(json);
+    if (window.CompressionStream) {
+      const buf = await new Response(new Blob([raw]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer();
+      return 'MEOWOOF-SAVE1Z:' + b64(new Uint8Array(buf));
+    }
+    return 'MEOWOOF-SAVE1:' + b64(raw);
+  }
+  async function parseCode(code) {
+    try {
+      code = (code || '').trim().replace(/\s+/g, '');
+      let json;
+      if (code.startsWith('MEOWOOF-SAVE1Z:')) {
+        const bytes = unb64(code.slice(15));
+        json = await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))).text();
+      } else if (code.startsWith('MEOWOOF-SAVE1:')) json = new TextDecoder().decode(unb64(code.slice(14)));
+      else if (code.startsWith('{')) json = code;
+      else return null;
+      const s = JSON.parse(json);
+      return s && s.faction && Array.isArray(s.pets) && s.world ? { s, json } : null;
+    } catch (e) { return null; }
+  }
+  function stamp() { const d = new Date(), p = n => String(n).padStart(2, '0'); return `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}_${p(d.getHours())}${p(d.getMinutes())}`; }
+  async function saveDownload() {
+    const code = await exportCode(), a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([code], { type: 'text/plain' })); a.download = `meowoof_save_${stamp()}.txt`;
+    document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+    toast('存檔已下載');
+  }
+  async function saveCopy() {
+    const code = await exportCode();
+    try { await navigator.clipboard.writeText(code); toast('存檔代碼已複製，貼到另一台裝置的「匯入」'); }
+    catch (e) { const el = $('#saveCode'); if (el) { el.value = code; el.hidden = false; el.select(); } toast('無法自動複製，請手動複製下方代碼'); }
+  }
+  let pendingImport = null;
+  async function importCheck(code) {
+    const r = await parseCode(code);
+    if (!r) { toast('看不懂這份存檔，請確認是完整的代碼或檔案'); return; }
+    pendingImport = r;
+    const s = r.s, owned = G.RIVALS.filter(v => s.world.shops[v.id] && s.world.shops[v.id].owned).length;
+    const box = $('#impCheck');
+    box.innerHTML = `<div class="kv"><span>陣營</span><b>${(G.FACTIONS[s.faction] || {}).name || s.faction}</b><span>天數</span><b>第 ${s.day} 天</b>
+      <span>現金</span><b>${money(Math.round(s.money))}</b><span>員工</span><b>${s.pets.length} 隻</b><span>收購</span><b>${owned} / ${G.RIVALS.length} 家</b></div>
+      <p class="bad">匯入後會覆蓋這台裝置目前的存檔。</p><button class="primary" data-impok>確定匯入</button>`;
+    box.hidden = false;
+  }
+  function importApply() {
+    if (!pendingImport) return;
+    UI.noSave = true;
+    try { localStorage.setItem(SAVE_KEY, pendingImport.json); } catch (e) { toast('寫入失敗（可能是無痕模式）'); return; }
+    location.reload();
+  }
+  const saveBox = (exp = true) => `${exp ? `<div class="brow"><button data-savedl>下載存檔檔案</button><button data-savecopy>複製存檔代碼</button></div>
+      <textarea id="saveCode" readonly hidden></textarea>` : ''}
+      <h4 class="sub">匯入（換裝置）</h4>
+      <div class="brow"><label class="filebtn">選擇存檔檔案<input type="file" id="saveFile" accept=".txt,text/plain"></label></div>
+      <textarea id="saveImp" placeholder="或把存檔代碼貼在這裡（MEOWOOF-SAVE1… 開頭）"></textarea>
+      <div class="brow"><button data-saveread>讀取代碼</button></div>
+      <div id="impCheck" hidden></div>`;
+  function showSettings() {
+    const st = G.settings;
+    modal(`<div class="mhead"><h2>設定</h2><button class="sm" data-closemodal>關閉</button></div>
+      <h3>音樂</h3>
+      <label class="tog"><input type="checkbox" id="bgmOn" ${st.bgmOn !== false ? 'checked' : ''}> 背景音樂</label>
+      <div class="vol"><span>音量</span><input type="range" id="bgmVol" min="0" max="100" value="${st.bgmVol}"><b id="bgmVolN">${st.bgmVol}</b></div>
+      <p class="muted">原創 8-bit 配樂，店面、世界地圖、戰鬥各一首。手機要先點一下畫面才會出聲。</p>
+      ${G.DONATE_URL ? `<h3>支持作者</h3><p class="muted">喜歡這款遊戲的話，請作者喝一杯養樂多，繼續開發新內容！</p>
+        <a class="donate" href="${G.DONATE_URL}" target="_blank" rel="noopener noreferrer">PayPal 斗內作者</a>` : ''}
+      <h3>存檔</h3><p class="muted">存檔放在這台裝置的瀏覽器裡。要換手機或電腦玩，先在這裡匯出，再到另一台匯入。</p>
+      ${saveBox()}`);
+  }
+
   function toast(msg) {
     const el = $('#toast'); el.textContent = msg; el.hidden = false;
     clearTimeout(toastT); toastT = setTimeout(() => { el.hidden = true; }, 2200);
@@ -31,7 +112,8 @@
     }).join('');
     modal(`<h2>喵汪星人吸貓擼狗店</h2>
       <p class="lead">貓星人和狗星人降落地球，發現地球人超愛摸毛……<br>先在台北開一間「吸貓擼狗店」，再一路收購全世界的貓狗店！</p>
-      <h3>選擇你的陣營</h3><div class="fgrid">${cards}</div>`);
+      <h3>選擇你的陣營</h3><div class="fgrid">${cards}</div>
+      <details class="impbox"><summary>已經有存檔？從別的裝置匯入</summary>${saveBox(false)}</details>`);
   }
 
   // ---------------- HUD 與四角數據 ----------------
@@ -505,6 +587,12 @@
     const d = b.dataset;
     if (d.faction) { UI.noSave = false; G.sim.newGame(d.faction); closeModal(); UI.speed = 1; UI.view = 'shop'; UI.tab = 'shop'; UI.sel = null; UI.rival = null; BP = null; setTool(null); renderPanel(); save(); return; }
     if (d.view) { setView(d.view); return; }
+    if ('settings' in d) { showSettings(); return; }
+    if ('closemodal' in d) { closeModal(); return; }
+    if ('savedl' in d) { saveDownload(); return; }
+    if ('savecopy' in d) { saveCopy(); return; }
+    if ('saveread' in d) { importCheck($('#saveImp').value); return; }
+    if ('impok' in d) { importApply(); return; }
     if (d.tab) { UI.tab = d.tab; if (d.tab !== 'build') setTool(null); fireArm = null; resetArm = false; renderPanel(); return; }
     if (d.speed != null) { UI.speed = +d.speed; hud(); return; }
     if (d.tool != null) { setTool(UI.tool === d.tool ? null : d.tool); return; }
@@ -559,6 +647,8 @@
   }
   function onChange(e) {
     const s = e.target;
+    if (s.id === 'bgmOn') { G.settings.bgmOn = s.checked; saveSettings(); return; }
+    if (s.id === 'saveFile') { const f = s.files && s.files[0]; if (f) f.text().then(importCheck); return; }
     if ('troll' in s.dataset) { UI.troll = s.value; return; }
     if (s.dataset.slot != null) {
       const i = +s.dataset.slot, id = s.value === '' ? null : +s.value;
@@ -635,6 +725,12 @@
   function init() {
     document.addEventListener('click', onClick);
     document.addEventListener('change', onChange);
+    document.addEventListener('input', e => {
+      if (e.target.id !== 'bgmVol') return;
+      G.settings.bgmVol = +e.target.value; $('#bgmVolN').textContent = e.target.value; saveSettings();
+    });
+    // 點 modal 外面的暗處關掉（開店畫面除外：一定要選陣營）
+    $('#modal').addEventListener('click', e => { if (e.target.id === 'modal' && G.S && !$('#modalBody .fgrid')) closeModal(); });
     const cv = $('#cv');
     D.init(cv);
     cv.addEventListener('click', onCanvasClick); // 用 click：手機滑動畫面時不會誤觸
@@ -642,7 +738,7 @@
     cv.addEventListener('pointerleave', () => { if (UI.tool) D.hover = null; });
     window.addEventListener('resize', fitStage);
     document.addEventListener('keydown', e => {
-      if (e.target.tagName === 'SELECT') return;
+      if (['SELECT', 'TEXTAREA', 'INPUT'].includes(e.target.tagName) && e.target.id !== 'rename') return;
       if (e.target.id === 'rename') { if (e.key === 'Enter') { const b = document.querySelector('[data-rename]'); if (b) b.click(); } return; }
       if (e.key === 'Escape') setTool(null);
       if (e.key === ' ' && !modalOpen) { UI.speed = UI.speed ? 0 : 1; e.preventDefault(); }
@@ -659,6 +755,7 @@
     fitStage();
     if (loadSave()) renderPanel();
     else showStart();
+    if (G.BGM) G.BGM.init();
     requestAnimationFrame(frame);
   }
   init();
