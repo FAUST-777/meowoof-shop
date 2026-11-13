@@ -135,6 +135,13 @@
     // 第 5 輪：舊的九宮格陣型 → 6 格；舊屬性（物理、聲波）或沒有天賦 → 重抽屬性，保留等級經驗
     if (!S.team || !S.team.slots || S.team.slots.length !== 6) S.team = { slots: [null, null, null, null, null, null] };
     S.pets.concat(S.cand).forEach(p => {
+      // 第 13 輪：叫聲系拿掉 → 隨機換成其他屬性，基礎能力照比例換算（保留等級、經驗、訓練）
+      const lg = p.bt && G.LEGACY_EL_BASE[p.bt.el];
+      if (lg) {
+        const b = p.bt, el = pick(G.EL_ORDER), n = G.EL_BASE[el];
+        ['hp', 'atk', 'def'].forEach(k => { b[k] = Math.max(1, Math.round(b[k] / lg[k] * n[k])); });
+        b.el = el; b.skill = el + '_' + p.species;
+      }
       if (!p.bt || !G.ELEMENTS[p.bt.el] || !p.bt.talent || G.SKILLS[p.bt.skill] == null) {
         const old = p.bt; p.bt = G.makeBattle(Math.random, old ? old.lvl : 1, p.species);
         if (old) p.bt.exp = old.exp || 0;
@@ -624,6 +631,20 @@
     const o = G.EL_BASE[b.el], n = G.EL_BASE[el];
     ['hp', 'atk', 'def'].forEach(k => { b[k] = Math.max(1, Math.round(b[k] / o[k] * n[k])); });
     b.el = el; b.skill = el + '_' + p.species; return 'ok';
+  };
+  // 第 13 輪：買經營特性（null＝無特性）；薪水依新特性重算
+  sim.wageOf = (stats, trait) => {
+    const sum = stats.pet + stats.cash + stats.stam + stats.rec;
+    const w = 10 + sum * 3 + (trait && trait !== 'lazy' ? 8 : 0);
+    return trait === 'lazy' ? Math.round(w * 0.7) : w;
+  };
+  sim.changeTrait = function (id, t) {
+    const p = petById(id); if (!p) return 'none';
+    t = t || null;
+    if (t && !G.TRAITS[t]) return 'none';
+    if ((p.trait || null) === t) return 'same';
+    if (!modPay(G.MOD.trait)) return 'money';
+    p.trait = t; p.wage = sim.wageOf(p.stats, t); return 'ok';
   };
   sim.trainCost = (p, k) => G.MOD.train((p.bt.tr && p.bt.tr[k]) || 0);
   sim.train = function (id, k) {

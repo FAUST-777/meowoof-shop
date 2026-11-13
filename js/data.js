@@ -21,7 +21,7 @@ window.G = window.G || {};
   G.DOOR = { x: 5, y: 8 }; // 門口那格（不能放家具）
   G.DAY_LEN = 90;        // 一天幾秒（1 倍速）
   G.START_MONEY = 600;
-  G.MAX_STAFF = 12;
+  G.MAX_STAFF = 16;      // 第 13 輪：12 → 16
   G.MAX_CUSTS = 18;
   G.REROLL_COST = 30;
   G.FREE_ROLL_MAX = 7;   // 第 9 輪：每天打烊送 1 次免費換一批，最多存 7 次
@@ -151,87 +151,87 @@ window.G = window.G || {};
   // 每隻貓狗一個屬性、一個技能（屬性 + 種族決定）。療癒系＝輔助、肉肚系＝防禦、影子系＝打後排，其餘打面前最近的。
   G.ELEMENTS = {
     bone: { name: '骨系', color: '#f4efe0', role: '攻擊・破甲' },
-    voice: { name: '叫聲系', color: '#ffd34d', role: '範圍・驚嚇' },
     heal: { name: '療癒系', color: '#4fd07a', role: '輔助・治療' },
     claw: { name: '爪系', color: '#ff5a4f', role: '攻擊・流血' },
     fang: { name: '牙系', color: '#ff9f43', role: '攻擊・撕裂' },
     shadow: { name: '影子系', color: '#a070ff', role: '打後排・標記' },
     belly: { name: '肉肚系', color: '#ffb3c7', role: '防禦・護盾' },
-    roll: { name: '翻滾系', color: '#5ab8ff', role: '衝撞・暈眩' },
+    roll: { name: '翻滾系', color: '#5ab8ff', role: '衝撞・擊暈' },
   };
-  G.EL_ORDER = ['bone', 'voice', 'heal', 'claw', 'fang', 'shadow', 'belly', 'roll'];
+  G.EL_ORDER = ['bone', 'heal', 'claw', 'fang', 'shadow', 'belly', 'roll'];   // 第 13 輪：拿掉叫聲系
   G.EL_BASE = {
-    bone: { hp: 120, atk: 17, def: 13 }, voice: { hp: 100, atk: 16, def: 9 }, heal: { hp: 105, atk: 15, def: 9 },
-    claw: { hp: 105, atk: 19, def: 8 }, fang: { hp: 110, atk: 21, def: 8 }, shadow: { hp: 88, atk: 23, def: 6 },
-    belly: { hp: 150, atk: 12, def: 16 }, roll: { hp: 115, atk: 18, def: 11 },
+    bone: { hp: 125, atk: 19, def: 13 }, heal: { hp: 105, atk: 15, def: 9 },
+    claw: { hp: 108, atk: 20, def: 8 }, fang: { hp: 112, atk: 23, def: 8 }, shadow: { hp: 90, atk: 24, def: 6 },
+    belly: { hp: 130, atk: 12, def: 15 }, roll: { hp: 115, atk: 18, def: 11 },
   };
   // 技能 id＝屬性_種族。area：
   //   front 面前最近一隻／row 面前那一橫排（前後兩格）／frontCol 敵方整個前列／back 後列一隻／backCol 敵方整個後列／all 全體
   //   heal1 治療血最少／healAll 治療全體／guardSelf 自己護盾＋嘲諷／guardAlly 給血最少的隊友護盾
   // st：命中後附加的狀態；chance：附加機率（沒寫＝必定）；hits：連擊次數
   G.SKILLS = {
-    bone_cat: { name: '骨頭敲敲', area: 'front', pow: 1.3, st: 'broken', desc: '打面前最近的，附加破甲' },
-    bone_dog: { name: '啃骨猛擊', area: 'front', pow: 1.5, st: 'broken', desc: '打面前最近的，附加破甲' },
-    voice_cat: { name: '喵嗚尖叫', area: 'all', pow: 0.45, st: 'fear', desc: '打敵方全體，附加驚嚇' },
-    voice_dog: { name: '汪汪咆哮', area: 'frontCol', pow: 0.65, st: 'fear', desc: '打敵方整個前列，附加驚嚇' },
+    bone_cat: { name: '骨頭敲敲', area: 'front', pow: 1.65, st: 'broken', desc: '打面前最近的，附加破甲' },
+    bone_dog: { name: '啃骨猛擊', area: 'front', pow: 1.7, st: 'broken', desc: '打面前最近的，附加破甲' },
     heal_cat: { name: '呼嚕治癒', area: 'heal1', pow: 1.8, desc: '治療血最少的隊友，並解除流血' },
     heal_dog: { name: '舔舔光環', area: 'healAll', pow: 0.7, desc: '治療全體隊友' },
-    claw_cat: { name: '貓爪連抓', area: 'front', pow: 0.7, hits: 2, st: 'bleed', desc: '對面前最近的抓 2 下，附加流血' },
+    claw_cat: { name: '貓爪連抓', area: 'front', pow: 0.75, hits: 2, st: 'bleed', desc: '對面前最近的抓 2 下，附加流血' },
     claw_dog: { name: '刨地爪擊', area: 'row', pow: 0.85, st: 'bleed', desc: '打面前那一橫排（前後兩格），附加流血' },
-    fang_cat: { name: '尖牙咬', area: 'front', pow: 1.5, desc: '打面前最近的；咬流血目標傷害 ×2' },
+    fang_cat: { name: '尖牙咬', area: 'front', pow: 1.7, desc: '打面前最近的；咬流血目標傷害 ×2' },
     fang_dog: { name: '狂犬撕咬', area: 'front', pow: 1.7, desc: '打面前最近的；咬流血目標傷害 ×2' },
-    shadow_cat: { name: '影襲', area: 'back', pow: 1.3, st: 'mark', desc: '繞到後列打一隻，附加標記' },
+    shadow_cat: { name: '影襲', area: 'back', pow: 1.45, st: 'mark', desc: '繞到後列打一隻，附加標記' },
     shadow_dog: { name: '暗影潛伏', area: 'backCol', pow: 0.75, st: 'mark', desc: '打敵方整個後列，附加標記' },
     belly_cat: { name: '軟肚肚', area: 'guardSelf', pow: 0.35, desc: '自己得到護盾（最大 HP 35%）並嘲諷 2 回合' },
-    belly_dog: { name: '肉墊守護', area: 'guardAlly', pow: 0.3, desc: '給血最少的隊友護盾（自己最大 HP 30%）' },
-    roll_cat: { name: '毛球翻滾', area: 'front', pow: 1.2, st: 'stun', chance: 0.4, desc: '打面前最近的，40% 暈眩' },
-    roll_dog: { name: '翻肚衝撞', area: 'row', pow: 0.9, st: 'stun', chance: 0.25, desc: '打面前那一橫排，25% 暈眩' },
+    belly_dog: { name: '肉墊守護', area: 'guardAlly', pow: 0.18, desc: '給血最少的隊友護盾（自己最大 HP 18%）' },
+    // 第 13 輪：翻滾貓狗都能穩定擊暈（貓單體機率高、狗打整排機率低一點）
+    roll_cat: { name: '毛球翻滾', area: 'front', pow: 1.2, st: 'stun', chance: 0.6, desc: '打面前最近的，60% 擊暈' },
+    roll_dog: { name: '翻肚衝撞', area: 'row', pow: 0.85, st: 'stun', chance: 0.3, desc: '打面前那一橫排，30% 擊暈' },
   };
   G.AREA_NAME = { front: '面前單體', row: '橫排', frontCol: '敵方前列', back: '後列單體', backCol: '敵方後列', all: '全體', heal1: '治療單體', healAll: '治療全體', guardSelf: '自身護盾', guardAlly: '隊友護盾' };
   // 狀態（t＝持續幾次自己的行動）
   G.STATUS = {
     bleed: { name: '流血', color: '#ff4d4d', t: 3, desc: '每次行動前損失 HP' },
     broken: { name: '破甲', color: '#f4efe0', t: 2, desc: '防禦減半' },
-    fear: { name: '驚嚇', color: '#ffd34d', t: 2, desc: '攻擊 -30%' },
     stun: { name: '暈眩', color: '#5ab8ff', t: 1, desc: '下次行動跳過' },
+    shave: { name: '剃骨', color: '#d8c7a0', t: 2, desc: '攻擊 -30%（骨系敲暈眩目標造成）' },
     mark: { name: '標記', color: '#a070ff', t: 3, desc: '下一次受到的傷害 +40%' },
     shield: { name: '護盾', color: '#ffb3c7', desc: '先扣護盾；被打時反彈 25%' },
     taunt: { name: '嘲諷', color: '#ff9f43', t: 2, desc: '敵人的單體攻擊都打牠' },
   };
-  G.BLEED_RATE = 0.35;
-  G.NINE = { hp: 0.75, def: 1.5 };   // 九命：HP 低於 75% 時防禦 ×1.5（第 8 輪改）   // 流血每次＝施加者攻擊 × 0.35
+  G.BLEED_RATE = 0.35;   // 流血每次＝施加者攻擊 × 0.35
+  G.SHAVE = 0.7;         // 剃骨：攻擊 ×0.7
   // 組合技：攻方屬性 × 目標狀態
   G.COMBOS = [
     { el: 'fang', st: 'bleed', mul: 2, name: '撕裂', desc: '牙系打流血中的目標，傷害 ×2' },
     { el: 'roll', st: 'broken', mul: 1.8, name: '輾壓', desc: '翻滾系打破甲的目標，傷害 ×1.8' },
-    { el: 'bone', st: 'stun', mul: 1.8, name: '敲頭', desc: '骨系打暈眩的目標，傷害 ×1.8' },
-    { el: 'shadow', st: 'fear', mul: 2, name: '恐懼吞噬', desc: '影子系打驚嚇中的目標，傷害 ×2' },
+    { el: 'bone', st: 'stun', mul: 1.6, name: '剃骨', desc: '骨系打暈眩的目標，傷害 ×1.6，並附加剃骨（攻擊 -30%）' },
+    { el: 'shadow', st: 'shave', mul: 1.8, name: '趁虛而入', desc: '影子系打剃骨中的目標，傷害 ×1.8' },
     { el: 'claw', st: 'mark', mul: 1, name: '影爪', desc: '爪系打被標記的目標，流血加倍' },
-    { el: 'voice', st: 'mark', mul: 1, name: '震懾', desc: '叫聲系打被標記的目標，直接暈眩' },
   ];
   // 種族天賦（每隻隨機一種）
   G.TALENTS = {
-    nine: { sp: 'cat', name: '九命', desc: 'HP 75% 以下時，防禦 +50%' },
+    // 第 13 輪改版
+    nine: { sp: 'cat', name: '九命', desc: '受到傷害 -15%' },
     agile: { sp: 'cat', name: '輕巧', desc: '15% 閃避攻擊' },
     hunter: { sp: 'cat', name: '獵手', desc: '打 HP 低於一半的目標，傷害 +35%' },
-    loyal: { sp: 'dog', name: '忠犬', desc: '每有一隻隊友倒下，攻擊 +20%' },
-    pack: { sp: 'dog', name: '群狗', desc: '每有一隻其他狗隊友，攻擊 +8%' },
+    loyal: { sp: 'dog', name: '忠犬', desc: '攻擊 +15%' },
+    pack: { sp: 'dog', name: '群狗', desc: '打 HP 高於一半的目標，傷害 +30%' },
     tough: { sp: 'dog', name: '皮厚', desc: '受到傷害 -15%' },
   };
   G.SP_TALENTS = { cat: ['nine', 'agile', 'hunter'], dog: ['loyal', 'pack', 'tough'] };
   // 第 8 輪：貓狗改造畫面的「組合建議」（els＝建議的 5 隻屬性）
   G.TEAM_TIPS = [
     { name: '流血撕裂隊', els: ['claw', 'fang', 'fang', 'belly', 'heal'], how: '爪系放「前列上」最先出手上流血，牙系接著咬 → 撕裂 ×2。肉肚系擋前排，療癒系躲後列補血。' },
-    { name: '破甲輾壓隊', els: ['bone', 'roll', 'roll', 'belly', 'heal'], how: '骨系先破甲 → 翻滾系輾壓 ×1.8；翻滾暈眩的目標，下一輪骨系再敲頭 ×1.8，兩招互相觸發。' },
-    { name: '恐懼吞噬隊', els: ['voice', 'shadow', 'shadow', 'belly', 'heal'], how: '叫聲系（貓的喵嗚尖叫打全體）先讓全場驚嚇，後列影子系收割 ×2；影子留下的標記，叫聲系下一輪打到直接暈眩（震懾）。' },
+    { name: '擊暈剃骨隊', els: ['roll', 'roll', 'bone', 'belly', 'heal'], how: '翻滾系排前面順位先撞暈 → 骨系敲暈眩目標「剃骨」×1.6，對方攻擊 -30%；骨系的破甲又讓翻滾下一輪「輾壓」×1.8，兩招互相觸發。' },
+    { name: '剃骨收割隊', els: ['roll', 'bone', 'shadow', 'shadow', 'heal'], how: '翻滾擊暈 → 骨系剃骨 → 影子系打剃骨目標「趁虛而入」×1.8。狗的翻肚衝撞打整排，連後列也能暈，影子更好接。' },
     { name: '影爪標記隊', els: ['shadow', 'claw', 'fang', 'belly', 'heal'], how: '影子系標記 → 爪系打被標記的目標流血加倍（影爪）→ 牙系撕裂收尾。對手後列有人時，狗的刨地爪擊（打整排）更好接。' },
   ];
   G.TEAM_HINTS = [
-    '出手順序：前列上→中→下，再後列上→中→下。負責上狀態的放前面順位，收割的放後面。',
+    '出手順序：前列上→中→下，再後列上→中→下。負責上狀態的（翻滾、爪、影子標記）放前面順位，收割的（骨、牙、影子）放後面。',
     '肉肚系貓的「軟肚肚」會嘲諷，敵方單體攻擊都打牠，放前列最划算；狗的「肉墊守護」幫血最少的隊友上盾。',
     '影子系無視前排，專打敵方後列的療癒和輸出；療癒、影子自己也放後列比較安全。',
-    '天賦：九命貓血越少越硬、皮厚狗受傷 -15%，適合放前列；獵手貓專收殘血，放後面順位。',
+    '天賦：九命貓、皮厚狗受傷 -15%，適合放前列；獵手貓專收殘血、群狗專打血多的，兩種搭在一起前後期都有加成；忠犬攻擊 +15% 最穩。',
   ];
+  // 第 13 輪拿掉的舊屬性：舊存檔換屬性時照比例換算基礎能力
+  G.LEGACY_EL_BASE = { voice: { hp: 100, atk: 16, def: 9 } };
   // 戰場：每邊 2 列 × 3 排＝6 格，最多上場 5 隻。格子編號 cell＝列×3＋排（列 0＝前列靠近敵人、排 0＝上）
   G.TEAM_MAX = 5;
   G.COL_NAME = ['前列', '後列']; G.ROW_NAME = ['上', '中', '下'];
@@ -281,6 +281,8 @@ window.G = window.G || {};
       [[144.6, -40.7], [148.3, -40.9], [148, -43.2], [146, -43.6], [145, -42]],
       [[172.6, -34.4], [174.5, -36], [175.9, -37.5], [178.5, -37.7], [177, -39.3], [175, -41.5], [174.6, -39.5], [173.8, -39.2]],
       [[172.7, -40.5], [174.3, -41.5], [173, -43.5], [171, -44.5], [169, -46.6], [166.5, -46], [168.3, -44], [171.5, -41.8]],
+      // 夏威夷（第 13 輪）
+      [[-158.4, 21.7], [-157.5, 21.8], [-156, 20.9], [-154.8, 19.6], [-155.6, 18.9], [-156.1, 19.8], [-157.8, 21.1]],
       // 南極
       [[-180, -66], [180, -66], [180, -90], [-180, -90]],
     ],
@@ -315,11 +317,24 @@ window.G = window.G || {};
     { id: 'ks', city: '倫敦', name: '倫敦紳士犬俱樂部', lon: -0.13, lat: 51.51, lab: 'l', fac: 'woof', lvl: 8, cash: 1800 },
     { id: 'kt', city: '紐約', name: '紐約喵街', lon: -74.0, lat: 40.71, lab: 'r', fac: 'meow', lvl: 9, cash: 2100 },
     { id: 'ph', city: '里約', name: '里約森巴貓狗王', lon: -43.2, lat: -22.9, lab: 'r', fac: 'mix', lvl: 10, cash: 3000 },
+    // 第 13 輪：再加 8 國，敵方能力值逐家微幅上升（G.rivalBoost）
+    { id: 'ct', city: '開普敦', name: '好望角企鵝喵', lon: 18.42, lat: -33.92, lab: 'r', fac: 'meow', lvl: 11, cash: 3300 },
+    { id: 'ist', city: '伊斯坦堡', name: '博斯普魯斯街貓', lon: 28.98, lat: 41.01, lab: 'r', fac: 'meow', lvl: 12, cash: 3600 },
+    { id: 'rom', city: '羅馬', name: '羅馬競技場狼犬', lon: 12.5, lat: 41.9, fac: 'woof', lvl: 13, cash: 4000 },
+    { id: 'ber', city: '柏林', name: '柏林臘腸犬啤酒屋', lon: 13.4, lat: 52.52, lab: 'r', fac: 'woof', lvl: 14, cash: 4400 },
+    { id: 'mex', city: '墨西哥城', name: '吉娃娃亡靈節', lon: -99.13, lat: 19.43, lab: 'l', fac: 'woof', lvl: 15, cash: 4800 },
+    { id: 'van', city: '溫哥華', name: '楓葉雪橇犬', lon: -123.12, lat: 49.28, lab: 'l', fac: 'mix', lvl: 16, cash: 5300 },
+    { id: 'hnl', city: '檀香山', name: '威基基衝浪貓', lon: -157.86, lat: 21.31, lab: 'r', fac: 'meow', lvl: 17, cash: 5800 },
+    { id: 'vegas', city: '拉斯維加斯', name: '賭城貓狗大財團', lon: -115.14, lat: 36.17, lab: 'r', fac: 'mix', lvl: 18, cash: 6600 },
   ];
+  // 第 13 輪：後面的對手能力值略微升級（第 11 家起每家 +4% HP／攻／防，最後一家 +32%）
+  G.rivalBoost = r => 1 + Math.max(0, r.lvl - 10) * 0.04;
   // 第 11 輪：存款整體 ×0.6；每場賭注＝存款 ÷ 收購場數 → Lv1~2 一場、Lv3~4 兩場…最後一家五場
-  G.winsNeed = r => (r.lvl <= 2 ? 1 : r.lvl <= 4 ? 2 : r.lvl <= 6 ? 3 : r.lvl <= 8 ? 4 : 5);
+  G.winsNeed = r => (r.lvl <= 2 ? 1 : r.lvl <= 4 ? 2 : r.lvl <= 6 ? 3 : r.lvl <= 8 ? 4 : r.lvl <= 14 ? 5 : 6);
   G.stake = r => Math.max(50, Math.ceil(r.cash / G.winsNeed(r)));   // 贏了從對方存款拿，輸了付給對方
   G.branchIncome = r => Math.round(r.cash * 0.1);              // 收購後每天分店收入（存款降了，比例調高，日收跟以前差不多）
+  G.SPAR_PCT = 0.1;                                            // 第 13 輪：已收購分店「重複切磋」打贏＝該店日收的 10%
+  G.sparReward = r => Math.max(1, Math.round(G.branchIncome(r) * G.SPAR_PCT));
 })();
 
 // ================= 第 6 輪：行銷投放、貓狗改造（付費）=================
@@ -350,6 +365,7 @@ window.G = window.G || {};
     rename: 50,                                  // 改名
     look: 80,                                    // 外觀（樣式＋顏色＋花紋，一次付）
     talent: lvl => 150 + lvl * 20,               // 換天賦
+    trait: 200,                                  // 第 13 輪：換經營特性（選「無特性」也算一次）
     element: lvl => 250 + lvl * 30,              // 換屬性（技能跟著換）
     train: n => 80 + n * 60,                     // 第 n+1 次訓練同一項
     TRAIN_MAX: 10,                               // 每項最多訓練幾次

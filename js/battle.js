@@ -9,7 +9,7 @@
   const CELLS = 6;
 
   B.stats = bt => {
-    const m = G.LV_MUL(bt.lvl), tr = bt.tr || {}, g = G.MOD.TRAIN_GAIN;
+    const m = G.LV_MUL(bt.lvl) * (bt.boost || 1), tr = bt.tr || {}, g = G.MOD.TRAIN_GAIN;   // boost：後期對手的能力加成（第 13 輪）
     return { maxHp: Math.round(bt.hp * m) + (tr.hp || 0) * g.hp, atk: Math.round(bt.atk * m) + (tr.atk || 0) * g.atk, def: Math.round(bt.def * m) + (tr.def || 0) * g.def };
   };
   B.emptySlots = () => Array(CELLS).fill(null);
@@ -19,21 +19,22 @@
     const rand = G.rng(G.hashStr(r.id) + 199);
     const pickR = a => a[Math.floor(rand() * a.length)];
     const sp = G.FACTIONS[r.fac].species;
-    const size = Math.min(G.TEAM_MAX, 3 + Math.floor((r.lvl + 1) / 3));
+    const size = Math.min(G.TEAM_MAX, 3 + Math.floor((r.lvl + 1) / 3)), boost = G.rivalBoost(r);
     const units = [];
     for (let i = 0; i < size; i++) {
-      const species = pickR(sp);
+      const species = pickR(sp), bt = G.makeBattle(rand, r.lvl + (r.lvl >= 3 && rand() < 0.3 ? 1 : 0), species);
+      if (boost > 1) bt.boost = boost;
       units.push({
         name: pickR(species === 'cat' ? G.CAT_NAMES : G.DOG_NAMES), species,
         coat: pickR(species === 'cat' ? G.CAT_COATS : G.DOG_COATS), role: 'service',
-        bt: G.makeBattle(rand, r.lvl + (r.lvl >= 3 && rand() < 0.3 ? 1 : 0), species),
+        bt,
       });
     }
     return { slots: B.arrange(units) };
   };
 
-  // 排位置：耐打的放前列，療癒／影子／叫聲放後列
-  const FRONT = { belly: 5, bone: 4, roll: 3, fang: 3, claw: 2, voice: 1, shadow: 0, heal: -1 };
+  // 排位置：耐打的放前列，療癒／影子放後列
+  const FRONT = { belly: 5, bone: 4, roll: 3, fang: 3, claw: 2, shadow: 0, heal: -1 };
   B.arrange = function (units) {
     const list = units.slice().sort((a, b) => FRONT[b.bt.el] - FRONT[a.bt.el] || B.stats(b.bt).def - B.stats(a.bt).def);
     const slots = B.emptySlots();
@@ -55,9 +56,8 @@
         el: m.bt.el, skill: m.bt.skill, talent: m.bt.talent, lvl: m.bt.lvl, atk: st.atk, def: st.def, maxHp: st.maxHp, hp: st.maxHp, st: {},
       };
     }).filter(Boolean);
-    // 群狗：每隻其他狗隊友 +8% 攻擊
-    const dogs = units.filter(u => u.species === 'dog').length;
-    units.forEach(u => { if (u.talent === 'pack') u.atk = Math.round(u.atk * (1 + 0.08 * (dogs - 1))); });
+    // 第 13 輪：忠犬固定攻擊 +15%
+    units.forEach(u => { if (u.talent === 'loyal') u.atk = Math.round(u.atk * 1.15); });
     return units;
   }
   B.ourMembers = function () {
@@ -105,8 +105,7 @@
     const snap = u => ({ side: u.side, cell: u.cell, hp: u.hp, st: JSON.parse(JSON.stringify(u.st)) });
     const atkOf = u => {
       let a = u.atk;
-      if (u.st.fear) a *= 0.7;
-      if (u.talent === 'loyal') a *= 1 + 0.2 * sides[u.side].filter(f => f.hp <= 0).length;
+      if (u.st.shave) a *= G.SHAVE;   // 剃骨：攻擊 -30%
       return a;
     };
     const addSt = (t, id, v) => {
@@ -159,10 +158,10 @@
           const combo = G.COMBOS.find(c => c.el === u.el && t.st[c.st]);
           if (combo) { mul *= combo.mul; h.combo = combo.name; }
           if (u.talent === 'hunter' && t.hp < t.maxHp / 2) mul *= 1.35;
+          if (u.talent === 'pack' && t.hp > t.maxHp / 2) mul *= 1.3;
           if (t.st.mark) { mul *= 1.4; delete t.st.mark; }
-          if (t.talent === 'tough') mul *= 0.85;
-          let def = t.st.broken ? t.def * 0.5 : t.def;
-          if (t.talent === 'nine' && t.hp < t.maxHp * G.NINE.hp) { def *= G.NINE.def; h.nine = true; }
+          if (t.talent === 'tough' || t.talent === 'nine') mul *= 0.85;
+          const def = t.st.broken ? t.def * 0.5 : t.def;
           const raw = Math.max(1, Math.round(atkOf(u) * sk.pow * mul * 60 / (60 + def) * rnd()));
           h.dmg = hurt(t, raw, h);
           // 肉肚護盾反彈
@@ -175,8 +174,7 @@
               if (sk.st === 'bleed' && combo && combo.el === 'claw') v *= 2;
               addSt(t, sk.st, v); h.st = sk.st;
             }
-            if (combo && combo.el === 'voice') { addSt(t, 'stun'); h.st2 = 'stun'; }
-            if (combo && combo.el === 'bone') delete t.st.stun;   // 敲醒了
+            if (combo && combo.el === 'bone') { delete t.st.stun; addSt(t, 'shave'); h.st2 = 'shave'; }   // 敲醒，但剃骨（攻擊 -30%）
           }
           ev.hits.push(h);
         });
@@ -195,7 +193,7 @@
       }
       if (u.st.stun) { delete u.st.stun; events.push({ kind: 'skip', side: u.side, cell: u.cell, name: u.name, hits: [], after: [snap(u)] }); }
       else act(u);
-      ['broken', 'fear', 'mark', 'taunt'].forEach(k => { if (u.st[k] && --u.st[k] <= 0) delete u.st[k]; });
+      ['broken', 'shave', 'mark', 'taunt'].forEach(k => { if (u.st[k] && --u.st[k] <= 0) delete u.st[k]; });
     }
     const order = s => sides[s].slice().sort((a, b) => a.cell - b.cell);
     const oa = order(0), ob = order(1);
@@ -225,32 +223,34 @@
   // ---- 開戰：結果立刻寫進存檔，畫面只負責重播 ----
   B.canFight = function (rid) {
     const S = G.S, r = rival(rid), w = S.world.shops[rid];
-    if (!r || w.owned) return 'owned';
+    if (!r) return 'owned';
     if (!B.ourMembers().some(Boolean)) return 'team';
+    if (w.owned) return 'ok';                 // 第 13 輪：已收購＝重複切磋，不用賭注
     if (S.money < G.stake(r)) return 'money';
     return 'ok';
   };
   B.fight = function (rid) {
     const ok = B.canFight(rid);
     if (ok !== 'ok') return { err: ok };
-    const S = G.S, r = rival(rid), w = S.world.shops[rid], stake = G.stake(r);
+    const S = G.S, r = rival(rid), w = S.world.shops[rid], spar = !!w.owned, stake = spar ? 0 : G.stake(r);
     const t = B.rivalTeam(r);
     const ours = build(0, B.ourMembers()), theirs = build(1, t.slots);
     const start = { ours: ours.map(u => Object.assign({}, u, { st: {} })), theirs: theirs.map(u => Object.assign({}, u, { st: {} })) };
     const res = simulate(ours, theirs, Math.random);
     const win = res.winner === 0;
     let gain;
-    if (win) { gain = Math.min(stake, w.cash); w.cash -= gain; w.wins++; }
+    if (spar) { gain = win ? G.sparReward(r) : 0; if (win) w.wins++; else w.losses++; }
+    else if (win) { gain = Math.min(stake, w.cash); w.cash -= gain; w.wins++; }
     else { gain = -stake; w.cash += stake; w.losses++; }
-    G.sim.spendBattle(gain);
-    const acquired = win && w.cash <= 0;
+    if (gain) G.sim.spendBattle(gain);
+    const acquired = !spar && win && w.cash <= 0;
     if (acquired) { w.cash = 0; w.owned = true; }
     const xp = Math.round(win ? 40 + r.lvl * 18 : 12 + r.lvl * 5), ups = [];
     B.ourMembers().filter(Boolean).forEach(p => {
       const b = p.bt; b.exp += xp;
       while (b.lvl < G.MAX_LV && b.exp >= G.expNeed(b.lvl)) { b.exp -= G.expNeed(b.lvl); b.lvl++; if (!ups.includes(p.name)) ups.push(p.name); }
     });
-    return { rival: r, start, events: res.events, win, gain, acquired, xp, ups, stake };
+    return { rival: r, start, events: res.events, win, gain, acquired, xp, ups, stake, spar };
   };
 
   // 自動配置：挑最強 5 隻再排位置

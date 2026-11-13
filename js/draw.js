@@ -155,7 +155,7 @@
     // 戰鬥狀態（小圖示）
     st_bleed: { p: { r: '#ff4d4d' }, m: ['.r.', 'rrr', 'rrr', '.r.'] },
     st_broken: { p: { w: '#f4efe0', k: '#6b5638' }, m: ['www', 'wkw', 'kww', 'www'] },
-    st_fear: { p: { y: '#ffd34d' }, m: ['.y.', '.y.', '...', '.y.'] },
+    st_shave: { p: { w: '#d8c7a0', r: '#ff6b6b' }, m: ['w.w', 'www', '.r.', 'rrr', '.r.'] },   // 第 13 輪：剃骨（骨頭＋向下箭頭）
     st_stun: { p: { b: '#5ab8ff' }, m: ['b.b', '.b.', 'b.b'] },
     st_mark: { p: { p: '#a070ff' }, m: ['ppp', 'p.p', 'ppp'] },
     st_shield: { p: { p: '#ffb3c7' }, m: ['ppp', 'ppp', 'ppp', '.p.'] },
@@ -679,7 +679,8 @@
 
   // ================= 世界地圖（第 8 輪）=================
   // 等距圓柱投影：經度 -80～156、緯度 75～-71，每度 2 像素
-  const mapXY = (lon, lat) => [R((lon + 80) * 2), R((75 - lat) * 2)];
+  // 第 13 輪：加了美洲西岸、夏威夷 → 地圖改成經度 -172～178 全幅（橫向 1.35、縱向 1.85 px／度）
+  const mapXY = (lon, lat) => [R((lon + 172) * 1.35), R((80 - lat) * 1.85)];
   let mapC = null;
   function buildMap() {
     mapC = mk(AW, AH); const c = mapC.getContext('2d');
@@ -690,7 +691,7 @@
     for (let i = 0; i < 160; i++) c.fillRect(R(rand() * AW), R(rand() * AH), 3, 1);
     // 經緯線
     c.fillStyle = 'rgba(255,255,255,.07)';
-    for (let lon = -60; lon <= 150; lon += 30) c.fillRect(mapXY(lon, 0)[0], 0, 1, AH);
+    for (let lon = -150; lon <= 150; lon += 30) c.fillRect(mapXY(lon, 0)[0], 0, 1, AH);
     for (let lat = -60; lat <= 60; lat += 30) c.fillRect(0, mapXY(0, lat)[1], AW, 1);
     const shape = pts => { c.beginPath(); pts.forEach(([lo, la], i) => { const [x, y] = mapXY(lo, la); if (i) c.lineTo(x, y); else c.moveTo(x, y); }); c.closePath(); };
     const lands = G.WORLD.land.concat([G.TAIWAN]);
@@ -904,6 +905,19 @@
     }
   }
 
+  // 第 13 輪：戰鬥準備畫面點到我方哪一格（回傳 cell 0~5，沒點到＝-1）
+  D.pickCellAt = function (clientX, clientY) {
+    const r = cv.getBoundingClientRect(), bx = (clientX - r.left) * AW / r.width / 2, by = (clientY - r.top) * AH / r.height / 2;
+    const keep = V; V = BVW;
+    let best = -1, bd = 14;
+    for (let cell = 0; cell < 6; cell++) {
+      const [x, y] = cellWorld(0, Math.floor(cell / 3), cell % 3), [sx, sy] = P(x + 0.5, y + 0.5, 0);
+      const d = Math.min(Math.hypot(sx - bx, sy - by), Math.hypot(sx - bx, sy - 10 - by));   // 格子中心或角色身體
+      if (d < bd) { bd = d; best = cell; }
+    }
+    V = keep;
+    return best;
+  };
   // 點到哪隻貓狗（像素畫布座標）
   D.pickPetAt = function (clientX, clientY) {
     const r = cv.getBoundingClientRect(), mx = (clientX - r.left) * AW / r.width, my = (clientY - r.top) * AH / r.height;

@@ -301,8 +301,10 @@
       sel = `<section class="card rival"><h3>${ic(w.owned ? 'houseG' : 'houseR')} ${r.name}</h3>
         <div class="kv"><span>地點</span><b>${r.city}</b><span>陣營</span><b>${G.FACTIONS[r.fac].name}</b>
           <span>戰鬥員</span><b>Lv${r.lvl}</b><span>戰績</span><b>${w.wins} 勝 ${w.losses} 敗</b>
-          <span>每場賭注</span><b>$${stake}</b><span>收購需贏</span><b>${G.winsNeed(r)} 場</b><span>收購後日收</span><b class="good">+$${G.branchIncome(r)}</b></div>
-        ${w.owned ? '<p class="good"><b>已收購！</b>每天都有分店收入。</p>' : `
+          <span>每場賭注</span><b>$${stake}</b><span>收購需贏</span><b>${G.winsNeed(r)} 場</b>${G.rivalBoost(r) > 1 ? `<span>敵方能力</span><b class="bad">HP／攻／防 +${Math.round((G.rivalBoost(r) - 1) * 100)}%</b>` : ''}<span>收購後日收</span><b class="good">+$${G.branchIncome(r)}</b></div>
+        ${w.owned ? `<p class="good"><b>已收購！</b>每天都有分店收入。</p>
+        <p class="muted">重複切磋：不用賭注，打贏拿該店日收 10%（$${G.sparReward(r)}），輸了不扣錢；貓狗照樣拿經驗。</p>
+        <button class="primary big" data-prep>重複切磋（贏 +$${G.sparReward(r)}）</button>` : `
         <div class="cashbar"><span>對方存款 $${w.cash} / $${r.cash}</span><div class="fbar"><i style="width:${w.cash / r.cash * 100}%;background:#ff6b6b"></i></div></div>
         <p class="muted">敵方 ${t.slots.filter(Boolean).length} 隻　屬性：${els}</p>
         ${G.sim.rivalHitPct(r.id) ? `<p class="warn">行銷打擊中：每天打烊存款 -${Math.round(G.sim.rivalHitPct(r.id) * 100)}%</p>` : ''}
@@ -315,7 +317,7 @@
     }).join('');
     return `<section class="card"><h3>${ic('flag')}收購進度 ${m.owned} / ${G.RIVALS.length}</h3>
         <div class="kv"><span>現金</span><b>${money(S.money)}</b><span>分店日收</span><b class="good">+$${m.branch}</b></div></section>
-      ${sel}<section class="card"><h3>全世界店家</h3><p class="muted">綠色＝已收購的分店。</p><div class="rlist">${list}</div></section>`;
+      ${sel}<section class="card"><h3>全世界店家</h3><p class="muted">綠色＝已收購的分店，點進去可以「重複切磋」賺日收 10%。</p><div class="rlist">${list}</div></section>`;
   }
 
   // ---------------- 行銷投放／貓狗改造 ----------------
@@ -386,6 +388,9 @@
       <section class="card"><h3>${ic('el_' + b.el)}屬性技能 <span class="cost">$${M.element(b.lvl)}</span></h3>
         <p class="muted">換屬性＝技能跟著換。HP／攻／防依新屬性重算，保留原本資質；等級、經驗、訓練不變。</p><div class="opts">${els}</div></section>
       <section class="card"><h3>${ic(p.species)}種族天賦 <span class="cost">$${M.talent(b.lvl)}</span></h3><div class="opts">${tals}</div></section>
+      <section class="card"><h3>${ic('shop')}經營特性 <span class="cost">$${M.trait}</span></h3>
+        <p class="muted">店裡上班用的特性（走路、結帳、摸摸…）。也可以買「無特性」拿掉；薪水會依新特性重算。</p>
+        <div class="opts">${[null].concat(Object.keys(G.TRAITS)).map(t => { const on = (p.trait || null) === t; return `<button class="opt ${on ? 'on' : ''}" data-trait="${t || ''}" ${on ? 'disabled' : ''}><b>${t ? G.TRAITS[t].name : '無特性'}</b><small>${t ? G.TRAITS[t].desc : '拿掉目前的特性'}</small></button>`; }).join('')}</div></section>
       <section class="card"><h3>${ic('dumbbell')}訓練 <span class="muted">每項最多 ${M.TRAIN_MAX} 次，越練越貴</span></h3>
         <div class="kv"><span>目前</span><b>HP ${st.maxHp}・攻 ${st.atk}・防 ${st.def}</b></div>${trains}</section>`;
   }
@@ -425,7 +430,7 @@
     <h4 class="sub">狀態</h4><ul class="how">${Object.keys(G.STATUS).map(k => `<li>${ic('st_' + k)}<b>${G.STATUS[k].name}</b>：${G.STATUS[k].desc}</li>`).join('')}</ul>
     <h4 class="sub">種族天賦</h4><ul class="how">${Object.values(G.TALENTS).map(t => `<li>${ic(t.sp)}<b>${t.name}</b>：${t.desc}</li>`).join('')}</ul>`;
   function prepPanel() {
-    const S = G.S, r = B.rival(UI.rival), w = S.world.shops[r.id], stake = G.stake(r), t = B.rivalTeam(r);
+    const S = G.S, r = B.rival(UI.rival), w = S.world.shops[r.id], spar = !!w.owned, stake = spar ? 0 : G.stake(r), t = B.rivalTeam(r);
     const used = new Set(S.team.slots.filter(x => x != null)), full = used.size >= G.TEAM_MAX;
     const slot = i => {
       const cur = S.team.slots[i];
@@ -434,23 +439,48 @@
         return `<option value="${p.id}" ${p.id === cur ? 'selected' : ''} ${dis ? 'disabled' : ''}>${p.name} Lv${p.bt.lvl}・${G.ELEMENTS[p.bt.el].name}・${G.SKILLS[p.bt.skill].name}・HP${s.maxHp} 攻${s.atk} 防${s.def}</option>`;
       })).join('');
       const p = cur != null && S.pets.find(q => q.id === cur);
-      return `<div class="slot"><span class="slab">${G.ROW_NAME[i % 3]}</span>${p ? ic('el_' + p.bt.el) : '<i class="emp"></i>'}<select data-slot="${i}">${opts}</select></div>`;
+      return `<div class="slot"><span class="slab">${G.ROW_NAME[i % 3]}</span><button class="spick" data-pick="${i}" title="從列表選">${p ? `<img class="pxi" src="${D.petIcon(p)}" alt="">` : '＋'}</button><select data-slot="${i}">${opts}</select></div>`;
     };
     // 我方在左邊：畫面上後列在左、前列在右（靠近敵人）
     const grid = [0, 1, 2].map(row => `<div class="g6row">${slot(3 + row)}${slot(row)}</div>`).join('');
     const can = B.canFight(r.id);
     const why = { money: `現金不夠付賭注 $${stake}`, team: '至少要派 1 隻上場', owned: '已經收購了' }[can];
-    return `<section class="card"><h3>${ic('sword')}挑戰 ${r.name}</h3>
+    const head = spar ? `<section class="card"><h3>${ic('sword')}切磋 ${r.name}（分店）</h3>
+        <div class="kv"><span>對手</span><b>Lv${r.lvl}・${t.slots.filter(Boolean).length} 隻</b><span>贏了</span><b class="good">+$${G.sparReward(r)}（日收 10%）</b>
+          <span>輸了</span><b>不扣錢</b><span>我的現金</span><b>${money(S.money)}</b></div>`
+      : `<section class="card"><h3>${ic('sword')}挑戰 ${r.name}</h3>
         <div class="kv"><span>對手</span><b>Lv${r.lvl}・${t.slots.filter(Boolean).length} 隻</b><span>對方存款</span><b>$${w.cash}</b>
-          <span>賭注</span><b>$${stake}</b><span>我的現金</span><b class="${S.money < stake ? 'bad' : ''}">${money(S.money)}</b></div>
-        <p class="muted">出手順序：我方先，雙方輪流；各自從前列到後列、上到下。單體攻擊打面前最近的，影子系打後列。</p></section>
+          <span>賭注</span><b>$${stake}</b><span>我的現金</span><b class="${S.money < stake ? 'bad' : ''}">${money(S.money)}</b></div>`;
+    return `${head}
+        <p class="muted">出手順序：我方先，雙方輪流；各自從前列到後列、上到下。單體攻擊打面前最近的，影子系打後列。</p>
+        <p class="tipline">直接點左邊戰場上的格子（或格子旁的頭貼鈕），就能從列表挑誰上場。</p></section>
       <section class="card"><h3>出戰隊員（${used.size}/${G.TEAM_MAX}）</h3>
         <div class="g6head"><span>後列</span><span>前列 → 敵人</span></div>${grid}
         <div class="brow"><button data-auto>自動配置</button><button data-clear>清空</button></div></section>
       <section class="card">${why ? `<p class="bad">${why}</p>` : ''}
-        <button class="primary big" data-fight ${can !== 'ok' ? 'disabled' : ''}>開戰！（賭注 $${stake}）</button>
+        <button class="primary big" data-fight ${can !== 'ok' ? 'disabled' : ''}>${spar ? `開始切磋！（贏 +$${G.sparReward(r)}）` : `開戰！（賭注 $${stake}）`}</button>
         <button class="big2" data-view="map">返回地圖</button></section>
       <section class="card"><h3>組合技</h3>${comboChart()}</section>`;
+  }
+  // 第 13 輪：點戰場格子 → 列表＋頭貼挑誰上場
+  function setSlot(i, id) {
+    const cur = G.S.team.slots, cnt = cur.filter(x => x != null && x !== id).length;
+    if (id != null && cur[i] == null && !cur.includes(id) && cnt >= G.TEAM_MAX) { toast(`最多上場 ${G.TEAM_MAX} 隻`); return false; }
+    G.S.team.slots = cur.map((x, k) => (k === i ? id : x === id ? cur[i] : x));   // 已在別格＝兩格互換
+    return true;
+  }
+  function pickModal(i) {
+    const S = G.S, cur = S.team.slots[i], where = id => S.team.slots.indexOf(id);
+    const cellName = k => `${G.COL_NAME[Math.floor(k / 3)]}${G.ROW_NAME[k % 3]}`;
+    const rows = S.pets.slice().sort((a, b) => b.bt.lvl - a.bt.lvl).map(p => {
+      const st = B.stats(p.bt), k = where(p.id), T = G.TALENTS[p.bt.talent];
+      return `<button class="pickrow ${p.id === cur ? 'on' : ''}" data-pickpet="${p.id}"><img class="pxi" src="${D.petIcon(p)}" alt="">
+        <span class="pn"><b>${p.name}</b> Lv${p.bt.lvl} ${ic('el_' + p.bt.el)}${G.ELEMENTS[p.bt.el].name}<small>${G.SKILLS[p.bt.skill].name}・${G.AREA_NAME[G.SKILLS[p.bt.skill].area]}・${T.name}</small></span>
+        <span class="ps">HP ${st.maxHp}<br>攻 ${st.atk} 防 ${st.def}</span>${k >= 0 ? `<em>${k === i ? '這格' : cellName(k)}</em>` : ''}</button>`;
+    }).join('');
+    UI.pickCell = i;
+    modal(`<h2>${cellName(i)}：派誰上場？</h2><p class="muted">已上場的會跟這格互換位置。</p><div class="picklist">${rows}</div>
+      <div class="brow"><button data-pickpet="">清空這格</button><button data-closemodal>取消</button></div>`);
   }
   function prepScene() {
     const S = G.S, pv = B.preview(UI.rival);
@@ -485,7 +515,7 @@
       else if (h.shield != null) { text = 'st_shield'; line = `${u.name} 護盾 ${h.shield}${ev.area === 'guardSelf' ? '・嘲諷' : ''}`; }
       else {
         text = '-' + h.dmg; col = h.combo ? '#ff4f9a' : ev.kind === 'bleed' ? '#ff4d4d' : '#ffffff';
-        line = `${u.name} -${h.dmg}${h.absorb ? `（盾擋 ${h.absorb}）` : ''}${h.combo ? `【${h.combo}】` : ''}${h.st ? `・${ST_NAME(h.st)}` : ''}${h.st2 ? `・${ST_NAME(h.st2)}` : ''}${h.reflect ? `・反彈 ${h.reflect}` : ''}${h.nine ? '・九命硬化' : ''}${h.ko ? '・倒下' : ''}`;
+        line = `${u.name} -${h.dmg}${h.absorb ? `（盾擋 ${h.absorb}）` : ''}${h.combo ? `【${h.combo}】` : ''}${h.st ? `・${ST_NAME(h.st)}` : ''}${h.st2 ? `・${ST_NAME(h.st2)}` : ''}${h.reflect ? `・反彈 ${h.reflect}` : ''}${h.ko ? '・倒下' : ''}`;
       }
       BP.fx.push({ wx, wy, text, color: col, k: 0 });
       const fx = ev.kind === 'bleed' ? 'bleed' : h.heal != null ? 'heal' : h.shield != null ? 'belly' : h.dodge ? 'miss' : unitAt(ev.side, ev.cell).el;
@@ -543,14 +573,14 @@
     if (BP.done) {
       const w = G.S.world.shops[r.id];
       result = `<section class="card result ${R.win ? 'win' : 'lose'}"><h3>${R.win ? '勝利！' : '落敗……'}</h3>
-        <div class="kv"><span>金錢</span><b class="${R.gain < 0 ? 'bad' : 'good'}">${sgn(R.gain)}</b><span>經驗</span><b>每隻 +${R.xp}</b>
-        <span>對方存款</span><b>$${w.cash}</b><span>我的現金</span><b>${money(G.S.money)}</b></div>
+        <div class="kv"><span>${R.spar ? '切磋獎金' : '金錢'}</span><b class="${R.gain < 0 ? 'bad' : 'good'}">${sgn(R.gain)}</b><span>經驗</span><b>每隻 +${R.xp}</b>
+        ${R.spar ? '' : `<span>對方存款</span><b>$${w.cash}</b>`}<span>我的現金</span><b>${money(G.S.money)}</b></div>
         ${R.ups.length ? `<p class="good">升級：${R.ups.join('、')}</p>` : ''}
         ${R.acquired ? `<p class="good"><b>收購成功！</b>${r.name} 成為分店，每天 +$${G.branchIncome(r)}。</p>` : ''}
-        <div class="brow"><button data-view="map">回地圖</button>${w.owned ? '' : '<button class="primary" data-prep>再戰一次</button>'}</div></section>`;
+        <div class="brow"><button data-view="map">回地圖</button><button class="primary" data-prep>${w.owned ? '再切磋一次' : '再戰一次'}</button></div></section>`;
     }
     return `<section class="card"><h3>${ic('sword')}我方 vs ${r.name}</h3>
-        <p class="muted">賭注 $${R.stake}・我方 ${R.start.ours.length} 隻 vs 對手 ${R.start.theirs.length} 隻</p>
+        <p class="muted">${R.spar ? `切磋（贏 +$${G.sparReward(r)}）` : `賭注 $${R.stake}`}・我方 ${R.start.ours.length} 隻 vs 對手 ${R.start.theirs.length} 隻</p>
         <p class="muted">播放速度用最上面的 1×／2×／4×，II 暫停。</p><div class="brow"><button data-bskip ${BP.done ? 'disabled' : ''}>跳過</button></div></section>
       ${result}<section class="card"><h3>戰鬥紀錄</h3><ul class="blog" id="blog"></ul></section>`;
   }
@@ -608,6 +638,7 @@
     team: '至少要派 1 隻上場', owned: '已經收購了',
     target: '先選一家還沒收購的對手', name: '名字不能空白', same: '跟現在一樣，不用花錢', max: '這項已經練滿了',
   };
+  const modDone = (r, msg) => { if (r === 'ok') { toast(msg); save(); } else toast(MSG[r] || r); renderPanel(); };
   function onClick(e) {
     const b = e.target.closest('button'); if (!b || b.disabled) return;
     const d = b.dataset;
@@ -655,6 +686,18 @@
     if ('auto' in d) { B.autoTeam(); renderPanel(); save(); return; }
     if ('clear' in d) { G.S.team.slots = B.emptySlots(); renderPanel(); return; }
     if ('fight' in d) { startBattle(); return; }
+    if (d.pick != null) { pickModal(+d.pick); return; }
+    if (d.pickpet != null) { if (setSlot(UI.pickCell, d.pickpet === '' ? null : +d.pickpet)) { closeModal(); renderPanel(); save(); } return; }
+    if (d.trait != null) {
+      const p = modPetObj(), t = d.trait || null, cost = G.MOD.trait, nm = t ? G.TRAITS[t].name : '無特性';
+      const nw = G.sim.wageOf(p.stats, t);
+      modal(`<h2>確定更改？</h2><p>${p.name}：經營特性「${p.trait ? G.TRAITS[p.trait].name : '無特性'}」→ <b>「${nm}」</b>${t ? `（${G.TRAITS[t].desc}）` : ''}</p>
+        <div class="kv"><span>花費</span><b class="bad">$${cost}</b><span>目前現金</span><b class="${G.S.money < cost ? 'bad' : ''}">${money(G.S.money)}</b>
+        <span>每日薪水</span><b>$${p.wage} → $${nw}</b></div>
+        <div class="brow"><button data-closemodal>取消</button><button class="primary" data-traitok="${t || ''}" ${G.S.money < cost ? 'disabled' : ''}>確定花 $${cost} 更改</button></div>`);
+      return;
+    }
+    if (d.traitok != null) { closeModal(); const t = d.traitok || null; modDone(G.sim.changeTrait(UI.modPet, t), `經營特性改成「${t ? G.TRAITS[t].name : '無特性'}」！`); return; }
     if ('bskip' in d) { skipBattle(); return; }
     // 行銷投放／改造
     if (d.modpet) { UI.modPet = +d.modpet; UI.look = null; if (UI.view !== 'mod') setView('mod'); else renderPanel(); return; }
@@ -665,7 +708,6 @@
       if (r === 'ok' || r === 'caught') save();
       renderPanel(); return;
     }
-    const modDone = (r, msg) => { if (r === 'ok') { toast(msg); save(); } else toast(MSG[r] || r); renderPanel(); };
     if ('rename' in d) { const el = $('#rename'); modDone(G.sim.renamePet(UI.modPet, el && el.value), '改名成功！'); return; }
     if (d.look) {
       const [k, v] = d.look.split(':'); UI.look[k] = v;
@@ -695,10 +737,8 @@
     if ('troll' in s.dataset) { UI.troll = s.value; return; }
     if (s.dataset.slot != null) {
       const i = +s.dataset.slot, id = s.value === '' ? null : +s.value;
-      const cur = G.S.team.slots, cnt = cur.filter(x => x != null && x !== id).length;
-      if (id != null && cur[i] == null && cnt >= G.TEAM_MAX) { toast(`最多上場 ${G.TEAM_MAX} 隻`); renderPanel(); return; }
-      G.S.team.slots = cur.map((x, k) => (k === i ? id : x === id ? null : x));
-      renderPanel(); save();
+      if (setSlot(i, id)) save();
+      renderPanel();
     }
   }
 
@@ -706,6 +746,7 @@
   function onCanvasClick(e) {
     if (!G.S || modalOpen) return;
     if (UI.view === 'map') { const r = D.pickRivalAt(e.clientX, e.clientY); if (r) { UI.rival = r.id; renderPanel(); } return; }
+    if (UI.view === 'prep') { const c = D.pickCellAt(e.clientX, e.clientY); if (c >= 0) pickModal(c); return; }
     if (UI.view === 'mkt') return;
     if (UI.view !== 'shop') return;
     const t = tileOf(e);
