@@ -142,6 +142,41 @@ button.big { width: 100%; padding: 12px; font-size: 16px; background: var(--main
 .views button { background: #5b4a8a; color: #fff; padding: 3px 12px; font-weight: bold; }
 .views button.on { background: #ffd166; color: #5a3a22; }
 #stage.battle .corner, #stage.battle .cgrid { display: none !important; }
+/* 第 8 輪：貓狗改造主畫面的看板 */
+#stage.info { align-items: stretch; }
+#stage.info .corner, #stage.info .cgrid { display: none !important; }
+#infoBoard { flex: 1; overflow-y: auto; color: #f3ecff; padding: 10px 12px; font-size: 13px; }
+#infoBoard[hidden] { display: none; }
+.ib section { margin-bottom: 16px; }
+.ib h3 { margin: 0 0 8px; font-size: 16px; color: #ffd166; display: flex; align-items: center; gap: 6px; }
+.ib .pxi { height: 1.1em; vertical-align: -2px; margin-right: 2px; }
+.ib .note { margin: -4px 0 8px; color: #b9addb; font-size: 12px; }
+.ib .tips { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 8px; }
+.ib .tip { background: rgba(255,255,255,.06); border: 2px solid #8e7cc8; padding: 8px 10px; }
+.ib .tip h4 { margin: 0 0 4px; color: #fff; }
+.ib .tip .els { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 4px; font-size: 12px; color: #e3dbff; }
+.ib .tip .els i { font-style: normal; color: #8e7cc8; }
+.ib .tip p { margin: 6px 0 0; color: #cfc6ea; font-size: 12px; line-height: 1.5; }
+.ib .hints { margin: 8px 0 0; padding-left: 18px; color: #cfc6ea; font-size: 12px; line-height: 1.6; }
+.ib .hints b { color: #fff; }
+.ib .ecards { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 8px; }
+.ib .ecard { background: rgba(255,255,255,.05); border: 2px solid #4a3f72; border-left: 6px solid var(--ec); padding: 8px 10px; }
+.ib .ecard.cur { border-color: #ffd166; border-left-color: var(--ec); background: rgba(255,209,102,.1); }
+.ib .ecard h4 { margin: 0; display: flex; align-items: center; gap: 4px; font-size: 14px; color: #fff; flex-wrap: wrap; }
+.ib .ecard h4 span { font-size: 11px; color: #b9addb; font-weight: normal; margin-left: 4px; }
+.ib .ecard h4 em { margin-left: auto; font-style: normal; font-size: 11px; background: #ffd166; color: #5a3a22; padding: 0 5px; }
+.ib .base { color: #b9addb; font-size: 11px; margin: 2px 0 4px; }
+.ib .sk { list-style: none; margin: 0; padding: 0; }
+.ib .sk li { margin: 3px 0; line-height: 1.4; }
+.ib .sk .area { display: inline-block; margin-left: 5px; font-size: 10px; background: #5b4a8a; padding: 0 4px; }
+.ib .sk small { display: block; color: #b9addb; font-size: 11px; }
+.ib .tag { font-size: 11px; color: #cfc6ea; margin-top: 3px; }
+.ib .tag.fin b { color: #ff8fb0; }
+.ib .two { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+@media (max-width: 820px) {
+  #stage.info { display: flex; max-height: 55vh; }
+  .ib .two { grid-template-columns: 1fr; }
+}
 .kv { display: grid; grid-template-columns: auto 1fr auto 1fr; gap: 2px 10px; font-size: 13px; }
 .kv span { color: var(--muted); }
 .kv b { white-space: nowrap; }

@@ -283,6 +283,35 @@
         <div class="kv"><span>目前</span><b>HP ${st.maxHp}・攻 ${st.atk}・防 ${st.def}</b></div>${trains}</section>`;
   }
 
+  // ---------------- 貓狗改造：主畫面的屬性／技能／組合看板（第 8 輪）----------------
+  function infoBoardHtml() {
+    const p = modPetObj(), cur = p && p.bt.el;
+    const elName = e => `${ic('el_' + e)}${G.ELEMENTS[e].name}`;
+    const stOf = e => [...new Set(['cat', 'dog'].map(s => G.SKILLS[e + '_' + s].st).filter(Boolean))];
+    const cards = G.EL_ORDER.map(e => {
+      const E = G.ELEMENTS[e], b = G.EL_BASE[e], sts = stOf(e);
+      const opens = G.COMBOS.filter(c => sts.includes(c.st));               // 這屬性上的狀態，誰能接
+      const fin = G.COMBOS.filter(c => c.el === e);                          // 這屬性能收割什麼
+      const sk = s => { const k = G.SKILLS[e + '_' + s]; return `<li>${ic(s)}<b>${k.name}</b><span class="area">${G.AREA_NAME[k.area]}</span><small>${k.desc}</small></li>`; };
+      return `<div class="ecard ${e === cur ? 'cur' : ''}" style="--ec:${E.color}">
+        <h4>${ic('el_' + e)}${E.name}<span>${E.role}</span>${e === cur ? `<em>${p.name}</em>` : ''}</h4>
+        <div class="base">HP ${b.hp}・攻 ${b.atk}・防 ${b.def}</div>
+        <ul class="sk">${sk('cat')}${sk('dog')}</ul>
+        ${sts.length ? `<div class="tag">附加：${sts.map(s => `${ic('st_' + s)}${G.STATUS[s].name}`).join('、')}</div>` : ''}
+        ${opens.length ? `<div class="tag">幫隊友開：${opens.map(c => `<b>${c.name}</b>（${G.ELEMENTS[c.el].name}接）`).join('、')}</div>` : ''}
+        ${fin.length ? `<div class="tag fin">收割：${fin.map(c => `<b>${c.name}</b>（打${G.STATUS[c.st].name}）`).join('、')}</div>` : ''}
+      </div>`;
+    }).join('');
+    const tips = G.TEAM_TIPS.map(t => `<div class="tip"><h4>${t.name}</h4><div class="els">${t.els.map(elName).join('<i>＋</i>')}</div><p>${t.how}</p></div>`).join('');
+    return `<div class="ib">
+      <section><h3>${ic('star')}組合建議</h3><div class="tips">${tips}</div><ul class="hints">${G.TEAM_HINTS.map(h => `<li>${h}</li>`).join('')}</ul></section>
+      <section><h3>${ic('sword')}屬性特性與技能攻擊範圍</h3><p class="note">技能＝屬性 × 種族（貓、狗各一招）。單體攻擊打「面前最近」的敵人；影子系打後列。</p><div class="ecards">${cards}</div></section>
+      <section class="two"><div><h3>組合技</h3><ul class="hints">${G.COMBOS.map(c => `<li>${ic('el_' + c.el)}<b>${c.name}</b>：${c.desc}</li>`).join('')}</ul></div>
+        <div><h3>狀態</h3><ul class="hints">${Object.keys(G.STATUS).map(k => `<li>${ic('st_' + k)}<b>${G.STATUS[k].name}</b>：${G.STATUS[k].desc}</li>`).join('')}</ul>
+        <h3>種族天賦</h3><ul class="hints">${Object.values(G.TALENTS).map(t => `<li>${ic(t.sp)}<b>${t.name}</b>：${t.desc}</li>`).join('')}</ul></div></section>
+    </div>`;
+  }
+
   // ---------------- 戰鬥準備 ----------------
   // 組合技、狀態、天賦說明
   const comboChart = () => `<ul class="how">${G.COMBOS.map(c => `<li>${ic('el_' + c.el)}<b>${c.name}</b>：${c.desc}</li>`).join('')}</ul>
@@ -436,6 +465,11 @@
     else if (UI.view === 'prep') html = prepPanel();
     else html = battlePanel();
     $('#tabBody').innerHTML = html;
+    // 貓狗改造：主畫面不顯示店面，改顯示屬性／技能／組合看板
+    const info = UI.view === 'mod';
+    $('#infoBoard').hidden = !info; $('#boardScroll').hidden = info;
+    $('#stage').classList.toggle('info', info);
+    if (info) { const h = infoBoardHtml(); if ($('#infoBoard').innerHTML !== h) $('#infoBoard').innerHTML = h; }
     $('#stage').classList.toggle('battle', UI.view === 'prep' || UI.view === 'battle' || UI.view === 'map');   // 地圖也收起四角（世界地圖邊角有陸地）
     dynUpdate();
     if (UI.view === 'battle') updBattleLog();
@@ -539,7 +573,6 @@
   function onCanvasClick(e) {
     if (!G.S || modalOpen) return;
     if (UI.view === 'map') { const r = D.pickRivalAt(e.clientX, e.clientY); if (r) { UI.rival = r.id; renderPanel(); } return; }
-    if (UI.view === 'mod') { const p = D.pickPetAt(e.clientX, e.clientY); if (p) { UI.modPet = p.id; UI.look = null; renderPanel(); } return; }
     if (UI.view === 'mkt') return;
     if (UI.view !== 'shop') return;
     const t = tileOf(e);
@@ -587,7 +620,7 @@
       while (rem > 1e-6) { const h = Math.min(0.05, rem); G.sim.step(h); rem -= h; }
     }
     if (G.S) {
-      if (UI.view === 'shop' || UI.view === 'mkt' || UI.view === 'mod') D.render(now);
+      if (UI.view === 'shop' || UI.view === 'mkt') D.render(now);
       else if (UI.view === 'map') D.renderMap(now, UI.rival);
       else if (UI.view === 'prep') D.renderBattle(now, prepScene());
       else if (BP) { stepBattle(dt); D.renderBattle(now, battleScene()); }
