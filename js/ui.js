@@ -132,6 +132,11 @@
   function applyCg() {
     const open = !!G.settings.cgOpen;
     $('#stage').classList.toggle('cgopen', open);
+    // 手機：主畫面整個折疊（同天空裂洞的戰鬥畫面折疊），狀態記在設定
+    const fold = !!G.settings.stageFold;
+    $('#stage').classList.toggle('folded', fold);
+    $('[data-fold]').textContent = fold ? '▼ 展開畫面' : '▲';
+    $('[data-fold]').title = fold ? '展開主畫面' : '折疊主畫面';
     $('[data-cgtog]').textContent = open ? '收起經營數據 ▲' : '展開經營數據（金流／成本／營運／店況）▼';
     fitStage();
   }
@@ -611,6 +616,7 @@
       const nm = (($('#ownerName') || {}).value || '').trim().slice(0, G.OWNER_MAX) || '店長';
       UI.noSave = false; G.sim.newGame(d.faction, nm); setBrand(); closeModal(); UI.speed = 1; UI.view = 'shop'; UI.tab = 'shop'; UI.sel = null; UI.rival = null; BP = null; setTool(null); renderPanel(); save(); return; }
     if (d.view) { setView(d.view); return; }
+    if ('fold' in d) { G.settings.stageFold = !G.settings.stageFold; saveSettings(); applyCg(); return; }
     if ('cgtog' in d) { G.settings.cgOpen = !G.settings.cgOpen; saveSettings(); applyCg(); return; }
     if ('settings' in d) { showSettings(); return; }
     if ('closemodal' in d) { closeModal(); return; }
