@@ -2,7 +2,7 @@
 (function () {
   const G = window.G, D = G.DRAW, B = G.battle;
   const $ = s => document.querySelector(s);
-  const UI = G.UI = { view: 'shop', tab: 'shop', tool: null, speed: 1, sel: null, rival: null };
+  const UI = G.UI = { view: 'shop', tab: 'shop', tool: null, speed: 1, sel: null, rival: null, mtab: 'ads', modPet: null, look: null, troll: null };
   const SAVE_KEY = 'meowoof-save-v1';
   let modalOpen = false, fireArm = null, resetArm = false, toastT = null, BP = null;
   const ic = (name, s) => `<img class="pxi" src="${D.iconURL(name, s || 2)}" alt="">`;
@@ -43,7 +43,7 @@
     $('#hDayBar').style.width = Math.min(100, S.t / G.DAY_LEN * 100) + '%';
     $('#hRep').textContent = S.rep.toFixed(1);
     document.querySelectorAll('[data-speed]').forEach(b => b.classList.toggle('on', +b.dataset.speed === UI.speed));
-    const v = UI.view === 'shop' ? 'shop' : 'map';
+    const v = UI.view === 'shop' || UI.view === 'mkt' ? UI.view : 'map';
     document.querySelectorAll('[data-view]').forEach(b => b.classList.toggle('on', b.dataset.view === v));
   }
   function corners() {
@@ -54,7 +54,7 @@
     set('cTL', `<h4>${ic('coin')}金流</h4>${row('現金', money(m.money), m.money < 0 ? 'bad' : '')}${row('今日營收', '+$' + m.income, 'good')}${row('今日戰鬥', sgn(m.battle), m.battle < 0 ? 'bad' : m.battle > 0 ? 'good' : '')}${row('今日支出', money(-m.spent), m.spent > 0 ? 'bad' : '')}${row('預估淨利', money(m.estNet), m.estNet < 0 ? 'bad' : 'good')}`);
     set('cTR', `<h4>${ic('box')}成本</h4>${row('每日薪水', '$' + m.wages)}${row('員工', m.staff + ' / ' + G.MAX_STAFF + ' 隻')}${row('家具資產', '$' + m.furnValue)}${row('累計支出', '$' + m.totalCost)}`);
     set('cBL', `<h4>${ic('chart')}營運</h4>${row('日均賺', na(m.avgOp), m.avgOp < 0 ? 'bad' : 'good')}${row('昨日淨利', na(m.lastNet), m.lastNet < 0 ? 'bad' : '')}${row('平均客單', na(m.avgTicket))}${row('分店日收', '+$' + m.branch, m.branch ? 'good' : '')}`);
-    set('cBR', `<h4>${ic('shop')}店況</h4>${row('評價', ic('star', 1) + ' ' + m.rep.toFixed(1))}${row('店內客人', m.custs + ' 人')}${row('等待／排隊', m.waiting + '／' + m.queued)}${row('今日服務', m.served + ' 組' + (m.angry ? `（氣走 ${m.angry}）` : ''), m.angry ? 'warn' : '')}${row('收購', m.owned + ' / ' + G.RIVALS.length + ' 家', m.owned ? 'good' : '')}`);
+    set('cBR', `<h4>${ic('shop')}店況</h4>${row('評價', ic('star', 1) + ' ' + m.rep.toFixed(1))}${row('店內客人', m.custs + ' 人')}${row('等待／排隊', m.waiting + '／' + m.queued)}${row('今日服務', m.served + ' 組' + (m.angry ? `（氣走 ${m.angry}）` : ''), m.angry ? 'warn' : '')}${row('收購', m.owned + ' / ' + G.RIVALS.length + ' 家', m.owned ? 'good' : '')}${m.ads ? row('廣告', m.ads + ' 檔投放中', 'good') : ''}`);
   }
 
   // ---------------- 共用：貓狗卡片 ----------------
@@ -138,6 +138,7 @@
         <div class="prow">
           <div class="seg"><button class="${p.role === 'service' ? 'on' : ''}" data-role="service" data-id="${p.id}">服務</button><button class="${p.role === 'cashier' ? 'on' : ''}" data-role="cashier" data-id="${p.id}">結帳</button></div>
           <span class="wage">$${p.wage}/天</span>
+          <button class="sm" data-modpet="${p.id}">改造</button>
           <button class="danger sm" data-fire="${p.id}">${fireArm === p.id ? '確定解僱？' : '解僱'}</button>
         </div>
       </section>`).join('');
@@ -174,8 +175,9 @@
     return `<section class="card"><h3>${ic('chart')}財務總覽</h3>
         <div class="kv"><span>近 7 天日均淨利</span><b class="${avg < 0 ? 'bad' : 'good'}">${avg == null ? '—' : money(avg)}</b>
         <span>累計營收</span><b>$${tot('income')}</b><span>累計戰鬥</span><b class="${tot('battle') < 0 ? 'bad' : ''}">${sgn(tot('battle'))}</b>
-        <span>累計分店收入</span><b>$${tot('branch')}</b><span>累計薪水</span><b>$${tot('wages')}</b></div></section>
-      <section class="card"><h3>每日報表</h3><p class="muted">每天打烊自動結算。第一列是今天（還在營業，薪水和分店收入是預估）。</p>
+        <span>累計分店收入</span><b>$${tot('branch')}</b><span>累計薪水</span><b>$${tot('wages')}</b>
+        <span>累計行銷</span><b>$${S.total.mkt || 0}</b><span>累計改造</span><b>$${S.total.mod || 0}</b></div></section>
+      <section class="card"><h3>每日報表</h3><p class="muted">每天打烊自動結算。第一列是今天（還在營業，薪水和分店收入是預估）。「支出」含家具、招募、廣告、改造。</p>
         <div class="tscroll"><table class="fin"><thead><tr><th>天</th><th>營收</th><th>戰鬥</th><th>分店</th><th>薪水</th><th>支出</th><th>淨利</th><th>結餘</th></tr></thead><tbody>
         ${rows.map(r => `<tr class="${r.live ? 'live' : ''}"><td>${r.day}${r.live ? '<small>今</small>' : ''}</td>${cell(r.income)}<td class="${r.battle < 0 ? 'bad' : r.battle > 0 ? 'good' : ''}">${sgn(r.battle || 0)}</td>${cell(r.branch || 0)}${cell(r.wages, true)}${cell(r.spent, true)}<td class="${r.net < 0 ? 'bad' : 'good'}"><b>${money(r.net)}</b></td><td>${r.cash == null ? '<small>營業中</small>' : money(r.cash)}</td></tr>`).join('')}
         </tbody></table></div></section>`;
@@ -196,6 +198,7 @@
         ${w.owned ? '<p class="good"><b>已收購！</b>每天都有分店收入。</p>' : `
         <div class="cashbar"><span>對方存款 $${w.cash} / $${r.cash}</span><div class="fbar"><i style="width:${w.cash / r.cash * 100}%;background:#ff6b6b"></i></div></div>
         <p class="muted">敵方 ${t.slots.filter(Boolean).length} 隻　屬性：${els}</p>
+        ${G.sim.rivalHitPct(r.id) ? `<p class="warn">行銷打擊中：每天打烊存款 -${Math.round(G.sim.rivalHitPct(r.id) * 100)}%</p>` : ''}
         <p class="muted">贏一場從對方存款拿 $${stake}，輸了付給對方 $${stake}。對方存款歸零就收購。</p>
         <button class="primary big" data-prep>出戰準備</button>`}</section>`;
     }
@@ -206,6 +209,78 @@
     return `<section class="card"><h3>${ic('flag')}收購進度 ${m.owned} / ${G.RIVALS.length}</h3>
         <div class="kv"><span>現金</span><b>${money(S.money)}</b><span>分店日收</span><b class="good">+$${m.branch}</b></div></section>
       ${sel}<section class="card"><h3>全台店家</h3><div class="rlist">${list}</div></section>`;
+  }
+
+  // ---------------- 行銷投放／貓狗改造 ----------------
+  const pct = v => Math.round(v * 100) + '%';
+  function mktPanel() {
+    const seg = `<div class="seg mseg"><button class="${UI.mtab === 'ads' ? 'on' : ''}" data-mtab="ads">${ic('mega')} 廣告投放</button><button class="${UI.mtab === 'mod' ? 'on' : ''}" data-mtab="mod">${ic('brush')} 貓狗改造</button></div>`;
+    return seg + (UI.mtab === 'ads' ? adsPanel() : modPanel());
+  }
+  const AD_ICON = { seo: 'search', geo: 'bot', net: 'flag', ott: 'tv', jensen: 'jacket', troll: 'troll' };
+  function adEffects(a) {
+    const out = [];
+    if (a.traffic) out.push(`來客 +${pct(a.traffic)}`);
+    if (a.spend) out.push(`客單 +${pct(a.spend)}`);
+    if (a.patience) out.push(`耐心 +${pct(a.patience)}`);
+    if (a.rep) out.push(`評價 +${a.rep}`);
+    if (a.rival) out.push(`${a.rival === 'all' ? '全部對手' : '指定對手'}存款每天 -${pct(a.rivalPct)}`);
+    return out.map(x => `<span class="eff">${x}</span>`).join('');
+  }
+  function adsPanel() {
+    const S = G.S, fx = G.sim.adFx();
+    const open = G.RIVALS.filter(r => !S.world.shops[r.id].owned);
+    if (!UI.troll || S.world.shops[UI.troll].owned) UI.troll = (S.ads.troll && S.ads.troll.target) || (open[0] && open[0].id) || null;
+    const cards = G.AD_ORDER.map(id => {
+      const a = G.ADS[id], cur = S.ads[id];
+      const tgt = a.rival === 'one' ? `<label class="tgt">目標 <select data-troll>${open.map(r => `<option value="${r.id}" ${r.id === UI.troll ? 'selected' : ''}>${r.city} ${r.name}（$${S.world.shops[r.id].cash}）</option>`).join('')}</select></label>` : '';
+      return `<section class="card ad ${cur ? 'live' : ''}"><h3>${ic(AD_ICON[id])} ${a.name}${cur ? `<span class="chip on">投放中・剩 ${cur.left} 天</span>` : ''}</h3>
+        <p class="muted">${a.desc}</p><div class="effs">${adEffects(a)}<span class="eff dim">${a.days} 天</span></div>
+        ${cur && a.rival === 'one' && cur.target ? `<p class="warn">正在攻擊：${B.rival(cur.target).name}</p>` : ''}${tgt}
+        <div class="prow"><span class="wage">$${a.cost}</span><button class="primary" data-ad="${id}" ${a.rival === 'one' && !open.length ? 'disabled' : ''}>${cur ? `加碼 +${a.days} 天` : '投放'}</button></div></section>`;
+    }).join('');
+    const hits = open.filter(r => G.sim.rivalHitPct(r.id)).length;
+    return `<section class="card"><h3>${ic('mega')}目前效果</h3>
+        <div class="kv"><span>來客</span><b class="${fx.traffic ? 'good' : ''}">+${pct(fx.traffic)}</b><span>客單</span><b class="${fx.spend ? 'good' : ''}">+${pct(fx.spend)}</b>
+        <span>耐心</span><b class="${fx.patience ? 'good' : ''}">+${pct(fx.patience)}</b><span>被打擊對手</span><b>${hits} 家</b>
+        <span>現金</span><b>${money(S.money)}</b><span>累計行銷</span><b>$${S.total.mkt || 0}</b></div>
+        <p class="muted">不同廣告效果會疊加，同一檔再買＝延長天數。客人變多要記得多擺摸摸台、多請貓狗，不然排不到會生氣。打烊時扣對手存款，存款越少，越少場就能收購。</p></section>${cards}`;
+  }
+  const modPetObj = () => G.S.pets.find(p => p.id === UI.modPet);
+  function modPanel() {
+    const S = G.S;
+    if (!S.pets.length) return '<section class="card"><p class="muted">店裡沒有員工，先去「招募」。</p></section>';
+    if (!modPetObj()) UI.modPet = S.pets[0].id;
+    const p = modPetObj(), b = p.bt, st = B.stats(b), M = G.MOD;
+    if (!UI.look || UI.look.pid !== p.id) UI.look = Object.assign({ pid: p.id }, G.coatSel(p.species, p.coat));
+    const L = UI.look;
+    const picker = S.pets.map(q => `<button class="mpet ${q.id === p.id ? 'on' : ''}" data-modpet="${q.id}"><img class="pxi" src="${D.petIcon(q)}" alt=""><span>${q.name}</span></button>`).join('');
+    const preview = D.petIcon({ species: p.species, role: p.role, coat: G.makeCoat(p.species, L) });
+    const choice = (key, list, label) => `<div class="chs"><span>${label}</span><div>${list.map(o => `<button class="ch ${L[key] === o.id ? 'on' : ''}" data-look="${key}:${o.id}">${o.b ? `<i style="background:${o.b}"></i>` : ''}${o.name}</button>`).join('')}</div></div>`;
+    const els = G.EL_ORDER.map(e => {
+      const E = G.ELEMENTS[e], k = G.SKILLS[e + '_' + p.species];
+      return `<button class="opt ${b.el === e ? 'on' : ''}" data-el="${e}" ${b.el === e ? 'disabled' : ''}>${ic('el_' + e)}<b>${E.name}</b><small>${k.name}・${G.AREA_NAME[k.area]}</small></button>`;
+    }).join('');
+    const tals = G.SP_TALENTS[p.species].map(t => `<button class="opt ${b.talent === t ? 'on' : ''}" data-tal="${t}" ${b.talent === t ? 'disabled' : ''}><b>${G.TALENTS[t].name}</b><small>${G.TALENTS[t].desc}</small></button>`).join('');
+    const tr = b.tr || {};
+    const trains = ['hp', 'atk', 'def'].map(k => {
+      const n = tr[k] || 0, max = n >= M.TRAIN_MAX;
+      return `<div class="trow"><b>${G.TRAIN_NAME[k]}</b><span>+${M.TRAIN_GAIN[k]}／次</span><span class="dots">${'■'.repeat(n)}<i>${'■'.repeat(M.TRAIN_MAX - n)}</i></span>
+        <button class="sm primary" data-train="${k}" ${max ? 'disabled' : ''}>${max ? '已滿' : '$' + G.sim.trainCost(p, k)}</button></div>`;
+    }).join('');
+    return `<section class="card"><h3>選一隻貓狗</h3><div class="mpets">${picker}</div></section>
+      <section class="card pcard"><div class="phead"><img class="pxi" src="${D.petIcon(p)}" alt=""><div><b>${p.name}</b> <span class="chip">${sp(p.species)}</span></div></div>
+        ${battleHtml(p, true)}</section>
+      <section class="card"><h3>${ic('paw')}改名 <span class="cost">$${M.rename}</span></h3>
+        <div class="prow"><input id="rename" maxlength="${M.NAME_MAX}" value="${p.name}" placeholder="最多 ${M.NAME_MAX} 字"><button class="primary" data-rename>改名</button></div></section>
+      <section class="card"><h3>${ic('brush')}外觀 <span class="cost">$${M.look}</span></h3>
+        <div class="lookbox"><img class="pxi" src="${preview}" alt=""><div>${choice('st', G.PET_STYLES[p.species], '樣式')}${choice('cid', G.COAT_COLORS, '顏色')}${choice('pat', G.PATTERNS, '花紋')}</div></div>
+        <div class="brow"><button data-lookreset>還原</button><button class="primary" data-restyle>確認換裝 $${M.look}</button></div></section>
+      <section class="card"><h3>${ic('el_' + b.el)}屬性技能 <span class="cost">$${M.element(b.lvl)}</span></h3>
+        <p class="muted">換屬性＝技能跟著換。HP／攻／防依新屬性重算，保留原本資質；等級、經驗、訓練不變。</p><div class="opts">${els}</div></section>
+      <section class="card"><h3>${ic(p.species)}種族天賦 <span class="cost">$${M.talent(b.lvl)}</span></h3><div class="opts">${tals}</div></section>
+      <section class="card"><h3>${ic('dumbbell')}訓練 <span class="muted">每項最多 ${M.TRAIN_MAX} 次，越練越貴</span></h3>
+        <div class="kv"><span>目前</span><b>HP ${st.maxHp}・攻 ${st.atk}・防 ${st.def}</b></div>${trains}</section>`;
   }
 
   // ---------------- 戰鬥準備 ----------------
@@ -356,6 +431,7 @@
     let html;
     if (shop) html = { shop: shopTab, build: buildTab, staff: staffTab, hire: hireTab, fin: finTab }[UI.tab]();
     else if (UI.view === 'map') html = mapPanel();
+    else if (UI.view === 'mkt') html = mktPanel();
     else if (UI.view === 'prep') html = prepPanel();
     else html = battlePanel();
     $('#tabBody').innerHTML = html;
@@ -387,6 +463,7 @@
     occupied: '那格已經有東西了', door: '門口不能放', agent: '有人站在那格，等一下再放', block: '這樣會把走道堵死',
     money: '錢不夠', out: '要放在店裡', busy: '有人正在用，等一下再拆', full: `員工最多 ${G.MAX_STAFF} 隻`,
     team: '至少要派 1 隻上場', owned: '已經收購了',
+    target: '先選一家還沒收購的對手', name: '名字不能空白', same: '跟現在一樣，不用花錢', max: '這項已經練滿了',
   };
   function onClick(e) {
     const b = e.target.closest('button'); if (!b || b.disabled) return;
@@ -422,9 +499,27 @@
     if ('fight' in d) { startBattle(); return; }
     if (d.bspeed) { BP.speed = +d.bspeed; renderPanel(); return; }
     if ('bskip' in d) { skipBattle(); return; }
+    // 行銷投放／改造
+    if (d.mtab) { UI.mtab = d.mtab; renderPanel(); return; }
+    if (d.modpet) { UI.modPet = +d.modpet; UI.mtab = 'mod'; UI.look = null; if (UI.view !== 'mkt') setView('mkt'); else renderPanel(); return; }
+    if (d.ad) {
+      const a = G.ADS[d.ad], r = G.sim.buyAd(d.ad, UI.troll);
+      if (r === 'ok') toast(`${a.name} 投放成功！`); else if (r === 'caught') toast('網軍被抓包了！評價 -' + a.riskRep); else toast(MSG[r] || r);
+      if (r === 'ok' || r === 'caught') save();
+      renderPanel(); return;
+    }
+    const modDone = (r, msg) => { if (r === 'ok') { toast(msg); save(); } else toast(MSG[r] || r); renderPanel(); };
+    if ('rename' in d) { const el = $('#rename'); modDone(G.sim.renamePet(UI.modPet, el && el.value), '改名成功！'); return; }
+    if (d.look) { const [k, v] = d.look.split(':'); UI.look[k] = v; renderPanel(); return; }
+    if ('lookreset' in d) { UI.look = null; renderPanel(); return; }
+    if ('restyle' in d) { modDone(G.sim.restyle(UI.modPet, UI.look), '換好新造型了！'); return; }
+    if (d.el) { modDone(G.sim.changeElement(UI.modPet, d.el), `改成${G.ELEMENTS[d.el].name}！`); return; }
+    if (d.tal) { modDone(G.sim.changeTalent(UI.modPet, d.tal), `天賦改成「${G.TALENTS[d.tal].name}」！`); return; }
+    if (d.train) { modDone(G.sim.train(UI.modPet, d.train), `${G.TRAIN_NAME[d.train]} 訓練完成！`); return; }
   }
   function onChange(e) {
     const s = e.target;
+    if ('troll' in s.dataset) { UI.troll = s.value; return; }
     if (s.dataset.slot != null) {
       const i = +s.dataset.slot, id = s.value === '' ? null : +s.value;
       const cur = G.S.team.slots, cnt = cur.filter(x => x != null && x !== id).length;
@@ -438,6 +533,7 @@
   function onCanvasClick(e) {
     if (!G.S || modalOpen) return;
     if (UI.view === 'map') { const r = D.pickRivalAt(e.clientX, e.clientY); if (r) { UI.rival = r.id; renderPanel(); } return; }
+    if (UI.view === 'mkt') { const p = D.pickPetAt(e.clientX, e.clientY); if (p) { UI.modPet = p.id; UI.mtab = 'mod'; UI.look = null; renderPanel(); } return; }
     if (UI.view !== 'shop') return;
     const t = tileOf(e);
     if (UI.tool === 'remove') {
@@ -484,7 +580,7 @@
       while (rem > 1e-6) { const h = Math.min(0.05, rem); G.sim.step(h); rem -= h; }
     }
     if (G.S) {
-      if (UI.view === 'shop') D.render(now);
+      if (UI.view === 'shop' || UI.view === 'mkt') D.render(now);
       else if (UI.view === 'map') D.renderMap(now, UI.rival);
       else if (UI.view === 'prep') D.renderBattle(now, prepScene());
       else if (BP) { stepBattle(dt); D.renderBattle(now, battleScene()); }
@@ -507,6 +603,7 @@
     window.addEventListener('resize', fitStage);
     document.addEventListener('keydown', e => {
       if (e.target.tagName === 'SELECT') return;
+      if (e.target.id === 'rename') { if (e.key === 'Enter') { const b = document.querySelector('[data-rename]'); if (b) b.click(); } return; }
       if (e.key === 'Escape') setTool(null);
       if (e.key === ' ' && !modalOpen) { UI.speed = UI.speed ? 0 : 1; e.preventDefault(); }
     });
@@ -515,8 +612,8 @@
     // 打烊：不跳視窗，直接記進財報
     G.on('dayEnd', rec => {
       save();
-      toast(`第 ${rec.day} 天結算：淨利 ${money(rec.net)}（看「財報」）`);
-      if (UI.view === 'shop' && (UI.tab === 'fin' || UI.tab === 'hire')) renderPanel();
+      toast(`第 ${rec.day} 天結算：淨利 ${money(rec.net)}${rec.rivalHit ? `，行銷打掉對手 $${rec.rivalHit}` : ''}（看「財報」）`);
+      if ((UI.view === 'shop' && (UI.tab === 'fin' || UI.tab === 'hire')) || (UI.view === 'mkt' && UI.mtab === 'ads') || UI.view === 'map') renderPanel();
     });
     $('#hCoin').src = D.iconURL('coin', 2); $('#hStar').src = D.iconURL('star', 2);
     fitStage();

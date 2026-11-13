@@ -254,3 +254,73 @@ window.G = window.G || {};
   G.stake = r => Math.max(50, Math.round(r.cash * 0.25));      // 每場賭注：贏了從對方存款拿，輸了付給對方
   G.branchIncome = r => Math.round(r.cash * 0.06);             // 收購後每天分店收入
 })();
+
+// ================= 第 6 輪：行銷投放、貓狗改造（付費）=================
+(function () {
+  const G = window.G;
+
+  // ---- 廣告 ----
+  // days：投放天數（買下當天算第 1 天，同一檔再買＝延長）
+  // traffic 來客 / spend 客單 / patience 耐心：都是加成比例，不同廣告可疊加
+  // rep：買下時評價一次加減；rival：每天打烊扣對手存款比例（all＝全部未收購對手、one＝指定一家）
+  // risk：買下時被抓包機率（扣 riskRep 評價）
+  G.ADS = {
+    seo: { name: 'SEO 廣告', cost: 180, days: 3, traffic: 0.2, desc: '搜尋「台北 吸貓」排第一，穩穩帶客。' },
+    geo: { name: 'GEO 廣告', cost: 320, days: 3, traffic: 0.25, patience: 0.15, desc: '讓 AI 助理推薦你的店，客人慕名而來、比較有耐心。' },
+    net: { name: '聯播網廣告', cost: 280, days: 2, traffic: 0.35, rival: 'all', rivalPct: 0.02, desc: '橫幅廣告洗遍全網，順便搶走對手一點生意。' },
+    ott: { name: 'OTT 廣告', cost: 600, days: 3, traffic: 0.45, spend: 0.1, rep: 0.2, rival: 'all', rivalPct: 0.03, desc: '串流平台片頭廣告，品牌感大增，客人更捨得花。' },
+    jensen: { name: '黃仁燻代言廣告', cost: 1500, days: 4, traffic: 0.8, spend: 0.25, rep: 0.4, rival: 'all', rivalPct: 0.05, desc: '穿皮衣的大老闆抱著貓說「The more you pet, the more you save」，全台瘋搶。' },
+    troll: { name: '網軍', cost: 450, days: 3, traffic: 0.1, rival: 'one', rivalPct: 0.12, risk: 0.2, riskRep: 0.5, desc: '指定一家對手狂刷負評，對方存款每天大失血；20% 機率被抓包，評價 -0.5。' },
+  };
+  G.AD_ORDER = ['seo', 'geo', 'net', 'ott', 'jensen', 'troll'];
+  G.AD_ICON = { seo: 'chart', geo: 'star', net: 'flag', ott: 'shop', jensen: 'coin', troll: 'anger' };
+
+  // ---- 改造價格（數值都在這）----
+  G.MOD = {
+    rename: 50,                                  // 改名
+    look: 80,                                    // 外觀（樣式＋顏色＋花紋，一次付）
+    talent: lvl => 150 + lvl * 20,               // 換天賦
+    element: lvl => 250 + lvl * 30,              // 換屬性（技能跟著換）
+    train: n => 80 + n * 60,                     // 第 n+1 次訓練同一項
+    TRAIN_MAX: 10,                               // 每項最多訓練幾次
+    TRAIN_GAIN: { hp: 10, atk: 2, def: 2 },      // 每次訓練加多少（不吃等級加成）
+    NAME_MAX: 8,
+  };
+  G.TRAIN_NAME = { hp: 'HP', atk: '攻擊', def: '防禦' };
+
+  // ---- 外觀選項 ----
+  G.PET_STYLES = {
+    cat: [{ id: 'std', name: '尖耳' }, { id: 'fold', name: '折耳' }, { id: 'fluffy', name: '長毛' }],
+    dog: [{ id: 'flop', name: '垂耳' }, { id: 'prick', name: '立耳' }, { id: 'curl', name: '捲尾' }],
+  };
+  G.COAT_COLORS = [
+    { id: 'orange', name: '橘', b: '#f0a050' }, { id: 'white', name: '白', b: '#f4f1ea' }, { id: 'black', name: '黑', b: '#34343c' },
+    { id: 'gray', name: '灰', b: '#9aa3ad' }, { id: 'cream', name: '奶油', b: '#f3dfb8' }, { id: 'brown', name: '咖啡', b: '#8a5a3a' },
+    { id: 'gold', name: '金', b: '#e8c07a' }, { id: 'tan', name: '柴色', b: '#e39a4f' },
+    { id: 'pink', name: '星雲粉', b: '#f39ac0' }, { id: 'blue', name: '宇宙藍', b: '#7fa8e8' }, { id: 'mint', name: '外星綠', b: '#8fd8b0' },
+  ];
+  G.PATTERNS = [
+    { id: 'solid', name: '純色' }, { id: 'belly', name: '白肚' }, { id: 'cap', name: '頭斑' },
+    { id: 'spots', name: '斑點' }, { id: 'tabby', name: '虎斑' }, { id: 'calico', name: '三花' },
+  ];
+  const lum = hex => { const n = parseInt(hex.slice(1), 16); return (0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) / 255; };
+  const darker = (hex, a) => { const n = parseInt(hex.slice(1), 16); const f = v => Math.round(v * (1 - a)).toString(16).padStart(2, '0'); return '#' + f(n >> 16) + f((n >> 8) & 255) + f(n & 255); };
+  // 依選項組出 coat（draw.js 認得的欄位：b 主色、p 肚子、p2 頭斑、sp 斑點、tb 虎斑條紋、st 樣式）
+  G.makeCoat = function (species, sel) {
+    const col = G.COAT_COLORS.find(c => c.id === sel.cid) || G.COAT_COLORS[0];
+    const b = col.b, light = lum(b) > 0.75, accent = light ? '#3a3236' : '#f6f1e8';
+    const co = { b, cid: col.id, pat: sel.pat || 'solid', st: sel.st || G.PET_STYLES[species][0].id };
+    if (co.pat === 'belly') co.p = light ? '#e8d6b8' : '#fbf6ee';
+    if (co.pat === 'cap') co.p2 = accent;
+    if (co.pat === 'spots') co.sp = accent;
+    if (co.pat === 'tabby') co.tb = darker(b, 0.5);
+    if (co.pat === 'calico') { co.p = '#fbf6ee'; co.p2 = col.id === 'orange' ? '#34343c' : '#f0a050'; co.sp = '#34343c'; }
+    return co;
+  };
+  // 舊 coat 推回選項（給改造畫面預選）
+  G.coatSel = function (species, co) {
+    const exact = G.COAT_COLORS.find(c => c.id === co.cid) || G.COAT_COLORS.find(c => c.b === co.b);
+    const pat = co.pat || (co.tb ? 'tabby' : co.sp && co.p2 ? 'calico' : co.sp ? 'spots' : co.p2 ? 'cap' : co.p ? 'belly' : 'solid');
+    return { cid: exact ? exact.id : G.COAT_COLORS[0].id, pat, st: co.st || G.PET_STYLES[species][0].id };
+  };
+})();

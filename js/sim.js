@@ -126,10 +126,11 @@
   sim.petRate = petRate; sim.cashDur = cashDur;
 
   // ---------------- 新遊戲 / 存讀檔 ----------------
-  const newStats = () => ({ served: 0, angry: 0, income: 0, spent: 0, battle: 0 });
-  const newTotal = () => ({ served: 0, income: 0, spent: 0, wages: 0, battle: 0, branch: 0 });
+  const newStats = () => ({ served: 0, angry: 0, income: 0, spent: 0, battle: 0, mkt: 0 });
+  const newTotal = () => ({ served: 0, income: 0, spent: 0, wages: 0, battle: 0, branch: 0, mkt: 0, mod: 0 });
   function ensureWorld() {
     S.world = S.world || { shops: {} };
+    S.ads = S.ads || {};
     G.RIVALS.forEach(r => { if (!S.world.shops[r.id]) S.world.shops[r.id] = { cash: r.cash, owned: false, wins: 0, losses: 0 }; });
     // 第 5 輪：舊的九宮格陣型 → 6 格；舊屬性（物理、聲波）或沒有天賦 → 重抽屬性，保留等級經驗
     if (!S.team || !S.team.slots || S.team.slots.length !== 6) S.team = { slots: [null, null, null, null, null, null] };
@@ -285,7 +286,7 @@
     const prefs = G.FACTIONS[S.faction].prefs;
     let r = Math.random(), pref = 'any';
     for (const k of ['cat', 'dog', 'any']) { r -= prefs[k]; if (r < 0) { pref = k; break; } }
-    const maxPat = G.PATIENCE * (S.faction === 'mix' ? 1.2 : 1);
+    const maxPat = G.PATIENCE * (S.faction === 'mix' ? 1.2 : 1) * (1 + sim.adFx().patience);
     S.custs.push({
       id: S.nextId++, x: side, y: G.ROWS, face: side < 0 ? 1 : -1,
       path: [{ x: G.DOOR.x, y: G.ROWS }, { x: G.DOOR.x, y: G.DOOR.y }],
@@ -382,7 +383,7 @@
     const match = c.pref === 'any' ? 1 : (sb.species === c.pref ? 1.25 : 0.8);
     const mood = 0.6 + 0.6 * Math.max(0, c.pat) / c.maxPat;
     const q = match * mood * (sb.trait === 'healing' ? 1.1 : 1);
-    const price = Math.round(G.BASE_PRICE * q * (sb.trait === 'charm' ? 1.2 : 1));
+    const price = Math.round(G.BASE_PRICE * q * (sb.trait === 'charm' ? 1.2 : 1) * (1 + sim.adFx().spend));
     S.money += price; S.stats.income += price; S.stats.served++;
     S.total.served++; S.total.income += price;
     const stars = q >= 1.3 ? 5 : q >= 1.1 ? 4 : q >= 0.9 ? 3 : q >= 0.75 ? 2 : 1;
@@ -468,13 +469,57 @@
   }
 
   // ---------------- 主迴圈 ----------------
-  const spawnInterval = () => Math.max(1, 6 - S.rep * 0.8 - Math.min(S.day - 1, 8) * 0.15) * rnd(0.6, 1.4);
+  const spawnInterval = () => Math.max(1, 6 - S.rep * 0.8 - Math.min(S.day - 1, 8) * 0.15) * rnd(0.6, 1.4) / (1 + sim.adFx().traffic);
+  const custCap = () => Math.round(G.MAX_CUSTS * (1 + sim.adFx().traffic * 0.5));
+
+  // ---------------- 行銷投放 ----------------
+  // 目前所有投放中廣告的加成總和
+  sim.adFx = function () {
+    const o = { traffic: 0, spend: 0, patience: 0, n: 0 };
+    if (!S || !S.ads) return o;
+    Object.keys(S.ads).forEach(id => { const a = G.ADS[id]; if (!a) return; o.n++; o.traffic += a.traffic || 0; o.spend += a.spend || 0; o.patience += a.patience || 0; });
+    return o;
+  };
+  // 這家對手每天被行銷打掉幾 %
+  sim.rivalHitPct = function (rid) {
+    let pct = 0;
+    Object.keys(S.ads).forEach(id => { const a = G.ADS[id], cur = S.ads[id]; if (!a || !a.rival) return; if (a.rival === 'all' || cur.target === rid) pct += a.rivalPct; });
+    return Math.min(0.5, pct);
+  };
+  sim.buyAd = function (id, target) {
+    const a = G.ADS[id];
+    if (!a) return 'none';
+    if (a.rival === 'one') {
+      const w = target && S.world.shops[target];
+      if (!w || w.owned) return 'target';
+    }
+    if (S.money < a.cost) return 'money';
+    spend(a.cost); S.total.mkt += a.cost; S.stats.mkt += a.cost;
+    const cur = S.ads[id];
+    if (cur) { cur.left += a.days; if (a.rival === 'one') cur.target = target; }
+    else S.ads[id] = { left: a.days, target: a.rival === 'one' ? target : null };
+    if (a.rep) S.rep = clamp(S.rep + a.rep, 0.5, 5);
+    if (a.risk && Math.random() < a.risk) { S.rep = clamp(S.rep - a.riskRep, 0.5, 5); return 'caught'; }
+    return 'ok';
+  };
+  // 打烊：扣對手存款（最少留 $1，還是要打贏一場才收購）、廣告天數 -1
+  function adsEndDay() {
+    let hit = 0;
+    G.RIVALS.forEach(r => {
+      const w = S.world.shops[r.id]; if (w.owned) return;
+      const pct = sim.rivalHitPct(r.id); if (!pct) return;
+      const d = Math.min(w.cash - 1, Math.round(w.cash * pct));
+      if (d > 0) { w.cash -= d; hit += d; }
+    });
+    Object.keys(S.ads).forEach(id => { if (--S.ads[id].left <= 0) delete S.ads[id]; });
+    return hit;
+  }
 
   sim.step = function (dt) {
     if (!S || S.paused) return;
     S.t += dt;
     S.spawnT -= dt;
-    if (S.spawnT <= 0) { S.spawnT = spawnInterval(); if (S.custs.length < G.MAX_CUSTS) spawnCust(); }
+    if (S.spawnT <= 0) { S.spawnT = spawnInterval(); if (S.custs.length < custCap()) spawnCust(); }
     S.pets.forEach(p => petUpdate(p, dt));
     S.custs.forEach(c => custUpdate(c, dt));
     S.custs = S.custs.filter(c => !c.gone);
@@ -488,10 +533,11 @@
     const wages = S.pets.reduce((a, p) => a + p.wage, 0);
     const branch = G.RIVALS.filter(r => S.world.shops[r.id].owned).reduce((a, r) => a + G.branchIncome(r), 0);
     S.money += branch - wages; S.total.wages += wages; S.total.branch += branch;
+    const rivalHit = adsEndDay();
     const st = S.stats;
     const rec = {
       day: S.day, income: st.income, battle: st.battle, branch, wages, spent: st.spent, served: st.served, angry: st.angry,
-      op: st.income - wages, net: st.income + st.battle + branch - wages - st.spent, cash: S.money,
+      op: st.income - wages, net: st.income + st.battle + branch - wages - st.spent, cash: S.money, mkt: st.mkt || 0, rivalHit,
     };
     S.hist.push(rec); if (S.hist.length > 60) S.hist.shift();
     S.day++; S.t = 0; S.stats = newStats();
@@ -522,7 +568,7 @@
       avgTicket: S.total.served ? Math.round(S.total.income / S.total.served) : null,
       totalIncome: S.total.income,
       rep: S.rep, custs: S.custs.filter(c => c.state !== 'leave').length, waiting, queued,
-      served: S.stats.served, angry: S.stats.angry,
+      served: S.stats.served, angry: S.stats.angry, ads: sim.adFx().n,
     };
   };
 
@@ -544,6 +590,49 @@
     S.pets = S.pets.filter(q => q !== p);
     S.team.slots = S.team.slots.map(x => (x === id ? null : x));
   };
+  // ---------------- 貓狗改造（付費）----------------
+  function modPay(n) { if (S.money < n) return false; spend(n); S.total.mod += n; return true; }
+  sim.renamePet = function (id, name) {
+    const p = petById(id); if (!p) return 'none';
+    name = String(name || '').replace(/[<>&"'`\s]/g, '').slice(0, G.MOD.NAME_MAX);
+    if (!name) return 'name';
+    if (name === p.name) return 'same';
+    if (!modPay(G.MOD.rename)) return 'money';
+    p.name = name; return 'ok';
+  };
+  sim.restyle = function (id, sel) {
+    const p = petById(id); if (!p) return 'none';
+    const co = G.makeCoat(p.species, sel);
+    if (JSON.stringify(co) === JSON.stringify(G.makeCoat(p.species, G.coatSel(p.species, p.coat)))) return 'same';
+    if (!modPay(G.MOD.look)) return 'money';
+    p.coat = co; return 'ok';
+  };
+  sim.changeTalent = function (id, t) {
+    const p = petById(id); if (!p) return 'none';
+    if (!G.TALENTS[t] || G.TALENTS[t].sp !== p.species) return 'none';
+    if (p.bt.talent === t) return 'same';
+    if (!modPay(G.MOD.talent(p.bt.lvl))) return 'money';
+    p.bt.talent = t; return 'ok';
+  };
+  // 換屬性：技能跟著換；基礎 HP／攻／防依新屬性重算，保留原本的資質高低（比例）
+  sim.changeElement = function (id, el) {
+    const p = petById(id); if (!p) return 'none';
+    if (!G.ELEMENTS[el]) return 'none';
+    const b = p.bt; if (b.el === el) return 'same';
+    if (!modPay(G.MOD.element(b.lvl))) return 'money';
+    const o = G.EL_BASE[b.el], n = G.EL_BASE[el];
+    ['hp', 'atk', 'def'].forEach(k => { b[k] = Math.max(1, Math.round(b[k] / o[k] * n[k])); });
+    b.el = el; b.skill = el + '_' + p.species; return 'ok';
+  };
+  sim.trainCost = (p, k) => G.MOD.train((p.bt.tr && p.bt.tr[k]) || 0);
+  sim.train = function (id, k) {
+    const p = petById(id); if (!p || !G.MOD.TRAIN_GAIN[k]) return 'none';
+    const tr = p.bt.tr = p.bt.tr || { hp: 0, atk: 0, def: 0 };
+    if ((tr[k] || 0) >= G.MOD.TRAIN_MAX) return 'max';
+    if (!modPay(sim.trainCost(p, k))) return 'money';
+    tr[k] = (tr[k] || 0) + 1; return 'ok';
+  };
+
   sim.setRole = function (id, role) { const p = petById(id); if (p) p.role = role; };
   sim.reroll = function () {
     if (S.money < G.REROLL_COST) return 'money';

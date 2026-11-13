@@ -133,6 +133,15 @@
     shop: { p: { r: '#ff8fb0', w: '#ffffff', b: '#7d6bb5' }, m: ['rwrwrwr', 'rwrwrwr', 'bbbbbbb', 'bwwbwwb', 'bwwbwwb', 'bbbbbbb'] },
     sword: { p: { w: '#e8eef5', b: '#8a5a3a', y: '#ffd34d' }, m: ['......w', '.....w.', '....w..', 'y..w...', '.yw....', '.by....', 'b..y...'] },
     flag: { p: { r: '#ff6b6b', b: '#8a5a3a' }, m: ['brrrr', 'brrrr', 'brrr.', 'b....', 'b....', 'b....'] },
+    // 第 6 輪：行銷、改造
+    mega: { p: { r: '#ff6b6b', w: '#ffffff', y: '#ffd34d' }, m: ['....r..', '..rrr..', 'rrrrr.y', 'rwrrr..', 'rrrrr.y', '..rrr..', '....r..'] },
+    search: { p: { b: '#7d6bb5', w: '#d8e8ff', k: '#8a5a3a' }, m: ['.bbb..', 'bwwwb.', 'bwwwb.', 'bwwwb.', '.bbbk.', '....kk'] },
+    bot: { p: { g: '#4fd07a', w: '#ffffff', y: '#ffd34d', k: '#2f6e45' }, m: ['...y...', '.ggggg.', 'gwgggwg', 'ggggggg', '.gkkkg.', '.ggggg.'] },
+    tv: { p: { b: '#5b4a8a', w: '#9be7ff', a: '#8a7bc0' }, m: ['a.....a', '.a...a.', 'bbbbbbb', 'bwwwwwb', 'bwwwwwb', 'bbbbbbb', '.b...b.'] },
+    jacket: { p: { k: '#4a4a56', w: '#ffffff', s: '#f6d7b8' }, m: ['..sss..', '..sss..', 'kkkwkkk', 'kkwwwkk', 'kkkwkkk', 'k.kwk.k', 'k.kkk.k'] },
+    troll: { p: { g: '#9aa3ad', w: '#ffffff', r: '#ff4d4d' }, m: ['...r...', '..rrr..', 'ggggggg', 'gwgwgwg', 'ggggggg', 'gwwwwwg', 'ggggggg'] },
+    brush: { p: { p: '#ff8fb0', b: '#8a5a3a' }, m: ['....pp', '...ppp', '..ppp.', '.bb...', 'bbb...', 'bb....'] },
+    dumbbell: { p: { k: '#7f7290', w: '#c8c0d8' }, m: ['k.....k', 'kk...kk', 'kkwwwkk', 'kk...kk', 'k.....k'] },
     // 屬性
     el_bone: { p: { w: '#f4efe0' }, m: ['.w...w.', 'wwwwwww', 'wwwwwww', '.w...w.'] },
     el_heal: { p: { g: '#4fd07a' }, m: ['..gg..', '..gg..', 'gggggg', 'gggggg', '..gg..', '..gg..'] },
@@ -358,18 +367,22 @@
     c.translate(0, R(bob));
     c.lineJoin = 'round'; c.lineCap = 'round';
     const sleep = mode === 'sleep', cat = p.species === 'cat';
+    const sty = co.st || (cat ? 'std' : 'flop'), fluffy = sty === 'fluffy', curl = !cat && sty === 'curl', prick = !cat && sty !== 'flop';
     // 尾巴
     const wag = Math.sin(p.anim * (cat ? 3 : 14)) * s * (cat ? 0.12 : 0.15);
     c.beginPath();
     if (sleep) { c.moveTo(-s * 0.5, s * 0.45); c.quadraticCurveTo(-s * 0.85, s * 0.55, -s * 0.6, s * 0.65); }
     else if (cat) { c.moveTo(-s * 0.42, s * 0.35); c.quadraticCurveTo(-s * 0.95, s * 0.2 + wag, -s * 0.72, -s * 0.3 + wag); }
+    else if (curl) { c.moveTo(-s * 0.4, s * 0.15); c.lineTo(-s * 0.5, s * 0.05); c.arc(-s * 0.5, -s * 0.16, s * 0.2, Math.PI / 2, Math.PI / 2 + Math.PI * 1.8); }
     else { c.moveTo(-s * 0.42, s * 0.2); c.quadraticCurveTo(-s * 0.7, s * 0.05, -s * 0.66 + wag, -s * 0.28); }
-    c.strokeStyle = OUT; c.lineWidth = s * (cat ? 0.3 : 0.34); c.stroke();
-    c.strokeStyle = base; c.lineWidth = s * (cat ? 0.14 : 0.18); c.stroke();
+    const tw = fluffy ? 1.7 : 1;
+    c.strokeStyle = OUT; c.lineWidth = s * (cat ? 0.3 : 0.34) * tw; c.stroke();
+    c.strokeStyle = base; c.lineWidth = s * (cat ? 0.14 : 0.18) * tw; c.stroke();
     // 身體
     if (sleep) ell(c, 0, s * 0.38, s * 0.62, s * 0.3); else ell(c, -s * 0.05, s * 0.28, s * 0.48, s * 0.4);
     fs(c, base, lw);
-    if (co.sp) { c.fillStyle = co.sp; [[-0.25, 0.2], [0.05, 0.42]].forEach(([dx, dy]) => c.fillRect(R(dx * s), R(dy * s), 2, 1)); }
+    if (co.sp) { c.fillStyle = co.sp; (sleep ? [[-0.3, 0.2], [0.1, 0.3], [0.35, 0.45]] : [[-0.44, 0.02], [-0.3, 0.32], [0.04, 0.44]]).forEach(([dx, dy]) => c.fillRect(R(dx * s), R(dy * s), 2, 2)); }
+    if (co.tb) { c.fillStyle = co.tb; (sleep ? [-0.3, -0.05, 0.2] : [-0.46, -0.32]).forEach(dx => c.fillRect(R(dx * s), R(sleep ? s * 0.18 : -s * 0.04), 1, R(s * 0.36))); if (!sleep) c.fillRect(R(-s * 0.2), R(s * 0.5), R(s * 0.22), 1); }
     if (co.p && !sleep) { ell(c, s * 0.12, s * 0.36, s * 0.2, s * 0.24); c.fillStyle = light; c.fill(); }
     // 前腳
     if (!sleep) {
@@ -382,14 +395,21 @@
     // 項圈（粉＝服務、綠＝結帳）在頭下面
     ell(c, hx - hr * 0.15, hy + hr * 0.92, hr * 0.62, hr * 0.26); c.fillStyle = p.role === 'service' ? '#ff4f9a' : '#22c06a'; c.fill();
     c.fillStyle = '#ffd34d'; c.fillRect(R(hx + hr * 0.15), R(hy + hr * 1.1), 1, 1);
-    if (cat) {
-      [[[-0.74, -0.38], [-0.6, -1.25], [-0.06, -0.82]], [[0.14, -0.86], [0.64, -1.22], [0.78, -0.34]]].forEach(tri => {
+    // 耳朵：貓 尖耳／折耳（矮、往前折）；狗 立耳／捲尾＝三角立耳
+    const EARS = cat && sty === 'fold' ? null
+      : cat ? [[[-0.74, -0.38], [-0.6, -1.25], [-0.06, -0.82]], [[0.14, -0.86], [0.64, -1.22], [0.78, -0.34]]]
+      : prick ? [[[-0.8, -0.3], [-0.62, -1.15], [-0.1, -0.78]], [[0.12, -0.84], [0.62, -1.12], [0.82, -0.3]]] : null;
+    if (EARS) {
+      EARS.forEach(tri => {
         c.beginPath(); tri.forEach(([ax, ay], i) => (i ? c.lineTo : c.moveTo).call(c, hx + ax * hr, hy + ay * hr)); c.closePath(); fs(c, base, lw);
       });
     }
     ell(c, hx, hy, hr, hr * 0.92); fs(c, base, lw);
     if (co.p2) { c.save(); ell(c, hx, hy, hr, hr * 0.92); c.clip(); ell(c, hx - hr * 0.45, hy - hr * 0.55, hr * 0.6, hr * 0.5); c.fillStyle = co.p2; c.fill(); c.restore(); ell(c, hx, hy, hr, hr * 0.92); c.lineWidth = lw; c.strokeStyle = OUT; c.stroke(); }
-    if (!cat) {
+    if (cat && sty === 'fold') { [[-0.42, -0.8, 0.5], [0.38, -0.84, -0.5]].forEach(([dx, dy, rot]) => { ell(c, hx + dx * hr, hy + dy * hr, hr * 0.3, hr * 0.17, rot); fs(c, dark, lw); }); }
+    if (fluffy) { [[-0.92, 0.25], [-0.82, 0.55]].forEach(([dx, dy]) => { ell(c, hx + dx * hr, hy + dy * hr, hr * 0.22, hr * 0.16); fs(c, base, lw); }); }
+    if (co.tb) { c.fillStyle = co.tb; c.fillRect(R(hx - hr * 0.15), R(hy - hr * 0.85), 1, 2); c.fillRect(R(hx + hr * 0.2), R(hy - hr * 0.9), 1, 2); }
+    if (!cat && !prick) {
       ell(c, hx - hr * 0.64, hy - hr * 0.02, hr * 0.28, hr * 0.58, 0.35); fs(c, dark, lw);
       ell(c, hx + hr * 0.52, hy - hr * 0.44, hr * 0.2, hr * 0.34, -0.6); fs(c, dark, lw);
     }
@@ -442,7 +462,7 @@
     return cached(`p|${p.species}|${JSON.stringify(p.coat)}|${p.role}|${mode}|${f}`, () => {
       const c = mk(SW, SH);
       drawPet(c.getContext('2d'), { species: p.species, coat: p.coat, role: p.role, anim: f * PET_FR[mode][1] }, SAX, SAY, R(T * 0.36), mode);
-      return pixelize(c, { k: 11, keep: [EYE, OUT] });
+      return pixelize(c, { k: 11, keep: [EYE, OUT].concat([p.coat.tb, p.coat.sp, p.coat.p2].filter(Boolean)) });
     });
   }
   function custSprite(cu, mode, f) {

@@ -8,7 +8,10 @@
   B.rival = rival;
   const CELLS = 6;
 
-  B.stats = bt => { const m = G.LV_MUL(bt.lvl); return { maxHp: Math.round(bt.hp * m), atk: Math.round(bt.atk * m), def: Math.round(bt.def * m) }; };
+  B.stats = bt => {
+    const m = G.LV_MUL(bt.lvl), tr = bt.tr || {}, g = G.MOD.TRAIN_GAIN;
+    return { maxHp: Math.round(bt.hp * m) + (tr.hp || 0) * g.hp, atk: Math.round(bt.atk * m) + (tr.atk || 0) * g.atk, def: Math.round(bt.def * m) + (tr.def || 0) * g.def };
+  };
   B.emptySlots = () => Array(CELLS).fill(null);
 
   // 對手隊伍（固定種子，每次都一樣）
