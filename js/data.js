@@ -100,10 +100,12 @@ window.G = window.G || {};
   G.CAT_COATS = [
     { b: '#f0a050', p: '#f9dcb0' }, { b: '#f4f1ea', p: '#ffffff', p2: '#f0a050' }, { b: '#34343c' },
     { b: '#9aa3ad', p: '#e4e7ea' }, { b: '#f3dfb8' }, { b: '#2f2f36', p: '#f4f1ea' }, { b: '#c7a27c', p: '#efe2cf', p2: '#5b4636' },
+    { b: '#f4f1ea', cid: 'white', pat: 'solid', st: 'persian' }, { b: '#f3dfb8', cid: 'cream', pat: 'solid', st: 'siamese' },
   ];
   G.DOG_COATS = [
     { b: '#e39a4f', p: '#fbefdc' }, { b: '#8a5a3a', p: '#d9b48a' }, { b: '#f4f1ea' }, { b: '#2f2f36', p: '#c8874a' },
     { b: '#e8c07a', p: '#f8e6c0' }, { b: '#f4f1ea', sp: '#2f2f36' }, { b: '#b5b9c0', p: '#f0f0f0' },
+    { b: '#e39a4f', cid: 'tan', pat: 'solid', st: 'shiba' }, { b: '#34343c', cid: 'black', pat: 'solid', st: 'collie' }, { b: '#9aa3ad', cid: 'gray', pat: 'solid', st: 'husky' },
   ];
 
   G.makePet = function (species, o = {}) {
@@ -294,8 +296,11 @@ window.G = window.G || {};
 
   // ---- 外觀選項 ----
   G.PET_STYLES = {
-    cat: [{ id: 'std', name: '尖耳' }, { id: 'fold', name: '折耳' }, { id: 'fluffy', name: '長毛' }],
-    dog: [{ id: 'flop', name: '垂耳' }, { id: 'prick', name: '立耳' }, { id: 'curl', name: '捲尾' }],
+    // 第 8 輪：品種（cid＝選品種時預設的毛色，花紋由品種本身畫）
+    cat: [{ id: 'std', name: '尖耳' }, { id: 'fold', name: '折耳' }, { id: 'fluffy', name: '長毛' },
+      { id: 'persian', name: '波斯貓', cid: 'white', breed: true }, { id: 'siamese', name: '暹羅貓', cid: 'cream', breed: true }],
+    dog: [{ id: 'flop', name: '垂耳' }, { id: 'prick', name: '立耳' }, { id: 'curl', name: '捲尾' },
+      { id: 'shiba', name: '柴犬', cid: 'tan', breed: true }, { id: 'collie', name: '邊境牧羊', cid: 'black', breed: true }, { id: 'husky', name: '哈士奇', cid: 'gray', breed: true }],
   };
   G.COAT_COLORS = [
     { id: 'orange', name: '橘', b: '#f0a050' }, { id: 'white', name: '白', b: '#f4f1ea' }, { id: 'black', name: '黑', b: '#34343c' },

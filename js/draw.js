@@ -367,7 +367,11 @@
     c.translate(0, R(bob));
     c.lineJoin = 'round'; c.lineCap = 'round';
     const sleep = mode === 'sleep', cat = p.species === 'cat';
-    const sty = co.st || (cat ? 'std' : 'flop'), fluffy = sty === 'fluffy', curl = !cat && sty === 'curl', prick = !cat && sty !== 'flop';
+    const sty = co.st || (cat ? 'std' : 'flop');
+    // 第 8 輪品種：波斯（大圓臉、小耳、長毛）、暹羅（臉耳腳尾深色、藍眼）、柴犬（白臉頰胸、捲尾）、邊牧（白鼻樑白胸、半垂耳）、哈士奇（白臉罩、藍眼、立耳）
+    const persian = cat && sty === 'persian', siam = cat && sty === 'siamese', shiba = !cat && sty === 'shiba', collie = !cat && sty === 'collie', husky = !cat && sty === 'husky';
+    const fluffy = sty === 'fluffy' || persian, curl = !cat && (sty === 'curl' || shiba || husky), prick = !cat && sty !== 'flop' && !collie;
+    const PT = '#4a3328', WH2 = '#fbf6ee', BLUE = '#3f9cf0';
     // 尾巴
     const wag = Math.sin(p.anim * (cat ? 3 : 14)) * s * (cat ? 0.12 : 0.15);
     c.beginPath();
@@ -377,31 +381,38 @@
     else { c.moveTo(-s * 0.42, s * 0.2); c.quadraticCurveTo(-s * 0.7, s * 0.05, -s * 0.66 + wag, -s * 0.28); }
     const tw = fluffy ? 1.7 : 1;
     c.strokeStyle = OUT; c.lineWidth = s * (cat ? 0.3 : 0.34) * tw; c.stroke();
-    c.strokeStyle = base; c.lineWidth = s * (cat ? 0.14 : 0.18) * tw; c.stroke();
+    c.strokeStyle = siam ? PT : base; c.lineWidth = s * (cat ? 0.14 : 0.18) * tw; c.stroke();
     // 身體
     if (sleep) ell(c, 0, s * 0.38, s * 0.62, s * 0.3); else ell(c, -s * 0.05, s * 0.28, s * 0.48, s * 0.4);
     fs(c, base, lw);
     if (co.sp) { c.fillStyle = co.sp; (sleep ? [[-0.3, 0.2], [0.1, 0.3], [0.35, 0.45]] : [[-0.44, 0.02], [-0.3, 0.32], [0.04, 0.44]]).forEach(([dx, dy]) => c.fillRect(R(dx * s), R(dy * s), 2, 2)); }
     if (co.tb) { c.fillStyle = co.tb; (sleep ? [-0.3, -0.05, 0.2] : [-0.46, -0.32]).forEach(dx => c.fillRect(R(dx * s), R(sleep ? s * 0.18 : -s * 0.04), 1, R(s * 0.36))); if (!sleep) c.fillRect(R(-s * 0.2), R(s * 0.5), R(s * 0.22), 1); }
     if (co.p && !sleep) { ell(c, s * 0.12, s * 0.36, s * 0.2, s * 0.24); c.fillStyle = light; c.fill(); }
+    if ((shiba || collie || husky) && !sleep) { ell(c, s * 0.14, s * 0.34, s * 0.22, s * 0.27); c.fillStyle = WH2; c.fill(); }
+    if (persian && !sleep) { ell(c, s * 0.16, s * 0.08, s * 0.3, s * 0.2); fs(c, base, lw); }   // 頸毛
     // 前腳
     if (!sleep) {
       const step = mode === 'walk' ? R(Math.sin(p.anim * 9) * s * 0.1) : 0;
-      ell(c, s * 0.02 + step, s * 0.62, s * 0.14, s * 0.09); fs(c, light, lw);
-      ell(c, s * 0.3 - step, s * 0.62, s * 0.14, s * 0.09); fs(c, light, lw);
+      const paw = siam ? PT : (collie || husky || shiba) ? WH2 : light;
+      ell(c, s * 0.02 + step, s * 0.62, s * 0.14, s * 0.09); fs(c, paw, lw);
+      ell(c, s * 0.3 - step, s * 0.62, s * 0.14, s * 0.09); fs(c, paw, lw);
     }
     // 頭
-    const hx = sleep ? s * 0.32 : s * 0.2, hy = sleep ? s * 0.18 : -s * 0.24, hr = s * 0.46;
+    const hx = sleep ? s * 0.32 : s * 0.2, hy = sleep ? s * 0.18 : -s * 0.24, hr = s * (persian ? 0.52 : 0.46);
     // 項圈（粉＝服務、綠＝結帳）在頭下面
     ell(c, hx - hr * 0.15, hy + hr * 0.92, hr * 0.62, hr * 0.26); c.fillStyle = p.role === 'service' ? '#ff4f9a' : '#22c06a'; c.fill();
     c.fillStyle = '#ffd34d'; c.fillRect(R(hx + hr * 0.15), R(hy + hr * 1.1), 1, 1);
     // 耳朵：貓 尖耳／折耳（矮、往前折）；狗 立耳／捲尾＝三角立耳
     const EARS = cat && sty === 'fold' ? null
+      : persian ? [[[-0.78, -0.42], [-0.66, -1.02], [-0.22, -0.82]], [[0.26, -0.86], [0.62, -1.0], [0.76, -0.4]]]
+      : collie ? [[[-0.8, -0.3], [-0.64, -1.0], [-0.12, -0.78]], [[0.12, -0.84], [0.56, -1.02], [0.8, -0.3]]]
       : cat ? [[[-0.74, -0.38], [-0.6, -1.25], [-0.06, -0.82]], [[0.14, -0.86], [0.64, -1.22], [0.78, -0.34]]]
       : prick ? [[[-0.8, -0.3], [-0.62, -1.15], [-0.1, -0.78]], [[0.12, -0.84], [0.62, -1.12], [0.82, -0.3]]] : null;
     if (EARS) {
       EARS.forEach(tri => {
-        c.beginPath(); tri.forEach(([ax, ay], i) => (i ? c.lineTo : c.moveTo).call(c, hx + ax * hr, hy + ay * hr)); c.closePath(); fs(c, base, lw);
+        c.beginPath(); tri.forEach(([ax, ay], i) => (i ? c.lineTo : c.moveTo).call(c, hx + ax * hr, hy + ay * hr)); c.closePath(); fs(c, siam ? PT : base, lw);
+        // 邊牧：耳尖往前折
+        if (collie) { ell(c, hx + tri[1][0] * hr + hr * 0.14, hy + tri[1][1] * hr + hr * 0.2, hr * 0.17, hr * 0.12, 0.5); fs(c, base, lw); }
       });
     }
     ell(c, hx, hy, hr, hr * 0.92); fs(c, base, lw);
@@ -413,11 +424,27 @@
       ell(c, hx - hr * 0.64, hy - hr * 0.02, hr * 0.28, hr * 0.58, 0.35); fs(c, dark, lw);
       ell(c, hx + hr * 0.52, hy - hr * 0.44, hr * 0.2, hr * 0.34, -0.6); fs(c, dark, lw);
     }
-    if (!cat || co.p) { ell(c, hx + hr * 0.45, hy + hr * 0.36, hr * (cat ? 0.34 : 0.42), hr * 0.28); c.fillStyle = cat ? light : (co.p || shade(base, 0.35)); c.fill(); }
+    // 品種臉部花紋（畫在頭裡面）
+    if (siam || shiba || collie || husky || persian) {
+      c.save(); ell(c, hx, hy, hr, hr * 0.92); c.clip();
+      if (siam) { ell(c, hx + hr * 0.4, hy + hr * 0.15, hr * 0.62, hr * 0.55); c.fillStyle = PT; c.fill(); }
+      if (shiba) { ell(c, hx + hr * 0.45, hy + hr * 0.5, hr * 0.7, hr * 0.42); c.fillStyle = WH2; c.fill(); c.fillRect(R(hx + hr * 0.08), R(hy - hr * 0.42), 1, 1); c.fillRect(R(hx + hr * 0.56), R(hy - hr * 0.44), 1, 1); }
+      if (husky) {
+        ell(c, hx + hr * 0.4, hy + hr * 0.45, hr * 0.85, hr * 0.5); c.fillStyle = WH2; c.fill();
+        c.fillRect(R(hx + hr * 0.36), R(hy - hr * 0.95), 1, R(hr * 0.9));   // 額頭白線
+        c.fillRect(R(hx + hr * 0.04), R(hy - hr * 0.46), 2, 1); c.fillRect(R(hx + hr * 0.52), R(hy - hr * 0.48), 2, 1);   // 白眉
+      }
+      if (collie) { c.fillStyle = WH2; c.fillRect(R(hx + hr * 0.3), R(hy - hr * 1.0), 2, R(hr * 1.0)); ell(c, hx + hr * 0.5, hy + hr * 0.45, hr * 0.5, hr * 0.38); c.fill(); }
+      c.restore();
+      if (persian) { [[-0.98, 0.22], [-0.9, 0.58], [0.98, 0.5]].forEach(([dx, dy]) => { ell(c, hx + dx * hr, hy + dy * hr, hr * 0.24, hr * 0.17); fs(c, base, lw); }); }
+      ell(c, hx, hy, hr, hr * 0.92); c.lineWidth = lw; c.strokeStyle = OUT; c.stroke();
+    }
+    if (persian) { ell(c, hx + hr * 0.5, hy + hr * 0.3, hr * 0.3, hr * 0.22); c.fillStyle = light; c.fill(); }   // 扁臉：口鼻小、靠內
+    else if (!cat || co.p) { ell(c, hx + hr * 0.45, hy + hr * 0.36, hr * (cat ? 0.34 : 0.42), hr * 0.28); c.fillStyle = siam ? shade(PT, 0.15) : (shiba || husky || collie) ? WH2 : cat ? light : (co.p || shade(base, 0.35)); c.fill(); }
     // 鼻子、眼睛：對齊像素
     c.fillStyle = cat ? '#ff6f9f' : EYE;
     c.fillRect(R(hx + hr * 0.78), R(hy + hr * 0.12), 1, 1);
-    c.fillStyle = EYE;
+    c.fillStyle = siam || husky ? BLUE : EYE;
     [[hx + hr * 0.12, hy - hr * 0.2], [hx + hr * 0.58, hy - hr * 0.22]].forEach(([ex, ey]) => {
       const X = R(ex), Y = R(ey);
       if (sleep) c.fillRect(X - 1, Y + 1, 2, 1);
@@ -462,7 +489,7 @@
     return cached(`p|${p.species}|${JSON.stringify(p.coat)}|${p.role}|${mode}|${f}`, () => {
       const c = mk(SW, SH);
       drawPet(c.getContext('2d'), { species: p.species, coat: p.coat, role: p.role, anim: f * PET_FR[mode][1] }, SAX, SAY, R(T * 0.36), mode);
-      return pixelize(c, { k: 11, keep: [EYE, OUT].concat([p.coat.tb, p.coat.sp, p.coat.p2].filter(Boolean)) });
+      return pixelize(c, { k: 13, keep: [EYE, OUT, '#4a3328', '#fbf6ee', '#3f9cf0'].concat([p.coat.tb, p.coat.sp, p.coat.p2].filter(Boolean)) });
     });
   }
   function custSprite(cu, mode, f) {

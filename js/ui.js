@@ -511,7 +511,12 @@
     }
     const modDone = (r, msg) => { if (r === 'ok') { toast(msg); save(); } else toast(MSG[r] || r); renderPanel(); };
     if ('rename' in d) { const el = $('#rename'); modDone(G.sim.renamePet(UI.modPet, el && el.value), '改名成功！'); return; }
-    if (d.look) { const [k, v] = d.look.split(':'); UI.look[k] = v; renderPanel(); return; }
+    if (d.look) {
+      const [k, v] = d.look.split(':'); UI.look[k] = v;
+      const sty = k === 'st' && G.PET_STYLES[modPetObj().species].find(o => o.id === v);
+      if (sty && sty.breed) { UI.look.cid = sty.cid; UI.look.pat = 'solid'; }   // 選品種＝套用品種毛色
+      renderPanel(); return;
+    }
     if ('lookreset' in d) { UI.look = null; renderPanel(); return; }
     if ('restyle' in d) { modDone(G.sim.restyle(UI.modPet, UI.look), '換好新造型了！'); return; }
     if (d.el) { modDone(G.sim.changeElement(UI.modPet, d.el), `改成${G.ELEMENTS[d.el].name}！`); return; }
