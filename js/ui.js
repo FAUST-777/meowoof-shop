@@ -796,6 +796,13 @@
       if ((UI.view === 'shop' && (UI.tab === 'fin' || UI.tab === 'hire')) || UI.view === 'mkt' || UI.view === 'map') renderPanel();
     });
     $('[data-settings]').innerHTML = `${ic('gear')} 設定`;
+    // 點左上店名（玩家名稱）→ 斗內作者視窗
+    $('.brand').addEventListener('click', () => {
+      if (!G.DONATE_URL || !G.S) return;
+      modal(`<div class="mhead"><h2>支持作者</h2><button class="sm" data-closemodal>關閉</button></div>
+        <p>喜歡這款遊戲的話，請作者喝一杯養樂多，繼續支持創作開發！</p>
+        <a class="donate" href="${G.DONATE_URL}" target="_blank" rel="noopener noreferrer">PayPal 斗內作者</a>`);
+    });
     $('#hCoin').src = D.iconURL('coin', 2); $('#hStar').src = D.iconURL('star', 2);
     applyCg();
     if (loadSave()) { renderPanel(); setBrand(); if (!G.S.owner) askOwner(); }   // 舊存檔沒有店主名字：補問一次
