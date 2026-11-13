@@ -2,7 +2,7 @@
 (function () {
   const G = window.G, D = G.DRAW, B = G.battle;
   const $ = s => document.querySelector(s);
-  const UI = G.UI = { view: 'shop', tab: 'shop', tool: null, speed: 1, sel: null, rival: null, mtab: 'ads', modPet: null, look: null, troll: null };
+  const UI = G.UI = { view: 'shop', tab: 'shop', tool: null, speed: 1, sel: null, rival: null, modPet: null, look: null, troll: null };
   const SAVE_KEY = 'meowoof-save-v1';
   let modalOpen = false, fireArm = null, resetArm = false, toastT = null, BP = null;
   const ic = (name, s) => `<img class="pxi" src="${D.iconURL(name, s || 2)}" alt="">`;
@@ -43,7 +43,7 @@
     $('#hDayBar').style.width = Math.min(100, S.t / G.DAY_LEN * 100) + '%';
     $('#hRep').textContent = S.rep.toFixed(1);
     document.querySelectorAll('[data-speed]').forEach(b => b.classList.toggle('on', +b.dataset.speed === UI.speed));
-    const v = UI.view === 'shop' || UI.view === 'mkt' ? UI.view : 'map';
+    const v = ['shop', 'mkt', 'mod'].includes(UI.view) ? UI.view : 'map';
     document.querySelectorAll('[data-view]').forEach(b => b.classList.toggle('on', b.dataset.view === v));
   }
   function corners() {
@@ -103,7 +103,7 @@
         <li>貓狗摸久了會累，會自己去<b>飼料碗</b>吃飯，再去<b>貓跳台／狗狗睡墊</b>休息。</li>
         <li>客人頭上 ${ic('cat', 1)}／${ic('dog', 1)} 是偏好，被喜歡的種族摸收入 +25%，不合 -20%。</li>
         <li>項圈<b style="color:#ff4f9a">粉色</b>＝服務、<b style="color:#1fae5b">綠色</b>＝結帳，在「員工」切換。</li>
-        <li>上方「台灣地圖」可以挑戰別家店，打到對方存款歸零就收購，每天多一筆分店收入。</li>
+        <li>上方「收購戰鬥」可以在台灣地圖上挑戰別家店；「行銷投放」買廣告；「貓狗改造」改名、換裝、換技能、訓練，打到對方存款歸零就收購，每天多一筆分店收入。</li>
         <li>每天打烊自動結算，到「財報」看每天的營收與結餘。</li></ul></section>
       <section class="card"><h3>${ic(FICON[G.S.faction])} ${f.name}</h3><p class="muted">${f.desc}</p>
         <button class="danger" data-reset>${resetArm ? '確定要重新開店？（存檔會清掉）' : '重新開店'}</button></section>`;
@@ -214,8 +214,7 @@
   // ---------------- 行銷投放／貓狗改造 ----------------
   const pct = v => Math.round(v * 100) + '%';
   function mktPanel() {
-    const seg = `<div class="seg mseg"><button class="${UI.mtab === 'ads' ? 'on' : ''}" data-mtab="ads">${ic('mega')} 廣告投放</button><button class="${UI.mtab === 'mod' ? 'on' : ''}" data-mtab="mod">${ic('brush')} 貓狗改造</button></div>`;
-    return seg + (UI.mtab === 'ads' ? adsPanel() : modPanel());
+    return adsPanel();
   }
   const AD_ICON = { seo: 'search', geo: 'bot', net: 'flag', ott: 'tv', jensen: 'jacket', troll: 'troll' };
   function adEffects(a) {
@@ -432,6 +431,7 @@
     if (shop) html = { shop: shopTab, build: buildTab, staff: staffTab, hire: hireTab, fin: finTab }[UI.tab]();
     else if (UI.view === 'map') html = mapPanel();
     else if (UI.view === 'mkt') html = mktPanel();
+    else if (UI.view === 'mod') html = modPanel();
     else if (UI.view === 'prep') html = prepPanel();
     else html = battlePanel();
     $('#tabBody').innerHTML = html;
@@ -500,8 +500,7 @@
     if (d.bspeed) { BP.speed = +d.bspeed; renderPanel(); return; }
     if ('bskip' in d) { skipBattle(); return; }
     // 行銷投放／改造
-    if (d.mtab) { UI.mtab = d.mtab; renderPanel(); return; }
-    if (d.modpet) { UI.modPet = +d.modpet; UI.mtab = 'mod'; UI.look = null; if (UI.view !== 'mkt') setView('mkt'); else renderPanel(); return; }
+    if (d.modpet) { UI.modPet = +d.modpet; UI.look = null; if (UI.view !== 'mod') setView('mod'); else renderPanel(); return; }
     if (d.ad) {
       const a = G.ADS[d.ad], r = G.sim.buyAd(d.ad, UI.troll);
       if (r === 'ok') toast(`${a.name} 投放成功！`); else if (r === 'caught') toast('網軍被抓包了！評價 -' + a.riskRep); else toast(MSG[r] || r);
@@ -533,7 +532,8 @@
   function onCanvasClick(e) {
     if (!G.S || modalOpen) return;
     if (UI.view === 'map') { const r = D.pickRivalAt(e.clientX, e.clientY); if (r) { UI.rival = r.id; renderPanel(); } return; }
-    if (UI.view === 'mkt') { const p = D.pickPetAt(e.clientX, e.clientY); if (p) { UI.modPet = p.id; UI.mtab = 'mod'; UI.look = null; renderPanel(); } return; }
+    if (UI.view === 'mod') { const p = D.pickPetAt(e.clientX, e.clientY); if (p) { UI.modPet = p.id; UI.look = null; renderPanel(); } return; }
+    if (UI.view === 'mkt') return;
     if (UI.view !== 'shop') return;
     const t = tileOf(e);
     if (UI.tool === 'remove') {
@@ -580,7 +580,7 @@
       while (rem > 1e-6) { const h = Math.min(0.05, rem); G.sim.step(h); rem -= h; }
     }
     if (G.S) {
-      if (UI.view === 'shop' || UI.view === 'mkt') D.render(now);
+      if (UI.view === 'shop' || UI.view === 'mkt' || UI.view === 'mod') D.render(now);
       else if (UI.view === 'map') D.renderMap(now, UI.rival);
       else if (UI.view === 'prep') D.renderBattle(now, prepScene());
       else if (BP) { stepBattle(dt); D.renderBattle(now, battleScene()); }
@@ -613,7 +613,7 @@
     G.on('dayEnd', rec => {
       save();
       toast(`第 ${rec.day} 天結算：淨利 ${money(rec.net)}${rec.rivalHit ? `，行銷打掉對手 $${rec.rivalHit}` : ''}（看「財報」）`);
-      if ((UI.view === 'shop' && (UI.tab === 'fin' || UI.tab === 'hire')) || (UI.view === 'mkt' && UI.mtab === 'ads') || UI.view === 'map') renderPanel();
+      if ((UI.view === 'shop' && (UI.tab === 'fin' || UI.tab === 'hire')) || UI.view === 'mkt' || UI.view === 'map') renderPanel();
     });
     $('#hCoin').src = D.iconURL('coin', 2); $('#hStar').src = D.iconURL('star', 2);
     fitStage();
