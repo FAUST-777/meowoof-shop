@@ -269,7 +269,7 @@
     roomC = mk(AW, AH); ctx = roomC.getContext('2d');
     drawRoom();
     pixelize(roomC, { k: 34 });
-    ctx = bctx; roomKey = G.S.faction;
+    ctx = bctx; roomKey = G.S.faction + '|' + (G.S.owner || '');
   }
 
   // ---------------- 物件精靈圖（快取）----------------
@@ -591,7 +591,7 @@
     const S = G.S;
     if (!S || !buf) return;
     const t = now / 1000;
-    if (roomKey !== S.faction || !roomC) buildRoom();
+    if (roomKey !== S.faction + '|' + (S.owner || '') || !roomC) buildRoom();
     ctx = bctx; ctx.imageSmoothingEnabled = false;
     ctx.globalAlpha = 1;
     ctx.drawImage(roomC, 0, 0);

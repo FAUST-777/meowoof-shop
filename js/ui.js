@@ -120,6 +120,14 @@
   }
 
   // ---------------- HUD 與四角數據 ----------------
+  // 舊存檔補取店主名字（第 9 輪之前開的店）
+  function askOwner() {
+    modal(`<h2>幫你的店取個名字</h2>
+      <div class="story"><b>故事大綱</b><p>你立志開一家吸貓擼狗店，解決現代社畜的貓狗成癮問題，並且要併購全世界的貓狗店，成為最大財團、逆襲人生！</p></div>
+      <h3>店主名字</h3><input id="ownerName" maxlength="${G.OWNER_MAX}" placeholder="輸入你的名字（最多 ${G.OWNER_MAX} 字）">
+      <p class="muted">招牌會掛上「<b id="ownerPrev">店長</b> 的吸貓擼狗店」</p>
+      <div class="brow"><button class="primary" data-ownerok>開張！</button></div>`);
+  }
   function setBrand() { const t = G.shopTitle(G.S); $('.brand').textContent = t; document.title = t; }
   function hud() {
     const S = G.S; if (!S) return;
@@ -597,6 +605,7 @@
     if (d.view) { setView(d.view); return; }
     if ('settings' in d) { showSettings(); return; }
     if ('closemodal' in d) { closeModal(); return; }
+    if ('ownerok' in d) { G.S.owner = (($('#ownerName') || {}).value || '').trim().slice(0, G.OWNER_MAX) || '店長'; setBrand(); closeModal(); save(); return; }
     if ('savedl' in d) { saveDownload(); return; }
     if ('savecopy' in d) { saveCopy(); return; }
     if ('saveread' in d) { importCheck($('#saveImp').value); return; }
@@ -748,7 +757,7 @@
       G.settings.bgmVol = +e.target.value; $('#bgmVolN').textContent = e.target.value; saveSettings();
     });
     // 點 modal 外面的暗處關掉（開店畫面除外：一定要選陣營）
-    $('#modal').addEventListener('click', e => { if (e.target.id === 'modal' && G.S && !$('#modalBody .fgrid')) closeModal(); });
+    $('#modal').addEventListener('click', e => { if (e.target.id === 'modal' && G.S && !$('#modalBody .fgrid') && !$('#modalBody [data-ownerok]')) closeModal(); });
     const cv = $('#cv');
     D.init(cv);
     cv.addEventListener('click', onCanvasClick); // 用 click：手機滑動畫面時不會誤觸
@@ -772,7 +781,7 @@
     $('[data-settings]').innerHTML = `${ic('gear')} 設定`;
     $('#hCoin').src = D.iconURL('coin', 2); $('#hStar').src = D.iconURL('star', 2);
     fitStage();
-    if (loadSave()) { renderPanel(); setBrand(); }
+    if (loadSave()) { renderPanel(); setBrand(); if (!G.S.owner) askOwner(); }   // 舊存檔沒有店主名字：補問一次
     else showStart();
     if (G.BGM) G.BGM.init();
     requestAnimationFrame(frame);
