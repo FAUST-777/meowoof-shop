@@ -112,11 +112,15 @@
     }).join('');
     modal(`<h2>喵汪星人吸貓擼狗店</h2>
       <p class="lead">貓星人和狗星人降落地球，發現地球人超愛摸毛……<br>先在台北開一間「吸貓擼狗店」，再一路收購全世界的貓狗店！</p>
+      <div class="story"><b>故事大綱</b><p>你立志開一家吸貓擼狗店，解決現代社畜的貓狗成癮問題，並且要併購全世界的貓狗店，成為最大財團、逆襲人生！</p></div>
+      <h3>店主名字</h3><input id="ownerName" maxlength="${G.OWNER_MAX}" placeholder="輸入你的名字（最多 ${G.OWNER_MAX} 字）">
+      <p class="muted">招牌會掛上「<b id="ownerPrev">店長</b> 的吸貓擼狗店」</p>
       <h3>選擇你的陣營</h3><div class="fgrid">${cards}</div>
       <details class="impbox"><summary>已經有存檔？從別的裝置匯入</summary>${saveBox(false)}</details>`);
   }
 
   // ---------------- HUD 與四角數據 ----------------
+  function setBrand() { const t = G.shopTitle(G.S); $('.brand').textContent = t; document.title = t; }
   function hud() {
     const S = G.S; if (!S) return;
     $('#hMoney').textContent = S.money;
@@ -243,8 +247,9 @@
         <div class="prow"><span class="wage">薪水 $${p.wage}/天</span>
           <button class="primary" data-hire="${i}">聘用 $${G.hireCost(p)}</button></div>
       </section>`).join('') || '<section class="card"><p class="muted">今天的應徵者都被你聘走了。</p></section>';
-    return `<div class="pad hirebar"><span class="muted">每天打烊會換一批新面孔；收購越多店，應徵者等級越高。簽約金＝3 天薪水。</span>
-      <button data-reroll>換一批 $${G.REROLL_COST}</button></div>${cards}`;
+    const fr = S.freeRolls || 0;
+    return `<div class="pad hirebar"><span class="muted">應徵者不會自動換。每天打烊送 1 次免費「換一批」（最多存 ${G.FREE_ROLL_MAX} 次，目前 ${fr} 次）；收購越多店，應徵者等級越高。簽約金＝3 天薪水。</span>
+      <button data-reroll ${fr ? 'class="primary"' : ''}>${fr ? `免費換一批（剩 ${fr}）` : `換一批 $${G.REROLL_COST}`}</button></div>${cards}`;
   }
   // 財報：每天營收與結餘
   function finTab() {
@@ -463,7 +468,8 @@
         line = `${u.name} -${h.dmg}${h.absorb ? `（盾擋 ${h.absorb}）` : ''}${h.combo ? `【${h.combo}】` : ''}${h.st ? `・${ST_NAME(h.st)}` : ''}${h.st2 ? `・${ST_NAME(h.st2)}` : ''}${h.reflect ? `・反彈 ${h.reflect}` : ''}${h.nine ? '・九命硬化' : ''}${h.ko ? '・倒下' : ''}`;
       }
       BP.fx.push({ wx, wy, text, color: col, k: 0 });
-      BP.bursts.push({ wx, wy, color: h.heal != null ? '#7cf0a0' : color, k: 0 });
+      const fx = ev.kind === 'bleed' ? 'bleed' : h.heal != null ? 'heal' : h.shield != null ? 'belly' : h.dodge ? 'miss' : unitAt(ev.side, ev.cell).el;
+      BP.bursts.push({ wx, wy, color: h.heal != null ? '#7cf0a0' : color, k: 0, fx });
       return line;
     });
     BP.log.unshift({ side: ev.side, text: ev.kind === 'bleed' ? `${who} 流血 → ${parts.join('')}` : `${who}「${G.SKILLS[ev.skill].name}」→ ${parts.join('、')}` });
@@ -478,7 +484,7 @@
     const d = dt * BP.speed;
     BP.t += d;
     BP.fx.forEach(e => { e.k += d; }); BP.fx = BP.fx.filter(e => e.k < 1);
-    BP.bursts.forEach(b => { b.k += d / 0.4; }); BP.bursts = BP.bursts.filter(b => b.k < 1);
+    BP.bursts.forEach(b => { b.k += d / 0.55; }); BP.bursts = BP.bursts.filter(b => b.k < 1);
     const ev = BP.res.events[BP.i];
     if (!ev) { finishBattle(); return; }
     if (BP.applied < BP.i && BP.t >= (ev.kind === 'act' ? HIT_AT : 0.15)) { applyEvent(ev); BP.applied = BP.i; updBattleLog(); }
@@ -585,7 +591,9 @@
   function onClick(e) {
     const b = e.target.closest('button'); if (!b || b.disabled) return;
     const d = b.dataset;
-    if (d.faction) { UI.noSave = false; G.sim.newGame(d.faction); closeModal(); UI.speed = 1; UI.view = 'shop'; UI.tab = 'shop'; UI.sel = null; UI.rival = null; BP = null; setTool(null); renderPanel(); save(); return; }
+    if (d.faction) {
+      const nm = (($('#ownerName') || {}).value || '').trim().slice(0, G.OWNER_MAX) || '店長';
+      UI.noSave = false; G.sim.newGame(d.faction, nm); setBrand(); closeModal(); UI.speed = 1; UI.view = 'shop'; UI.tab = 'shop'; UI.sel = null; UI.rival = null; BP = null; setTool(null); renderPanel(); save(); return; }
     if (d.view) { setView(d.view); return; }
     if ('settings' in d) { showSettings(); return; }
     if ('closemodal' in d) { closeModal(); return; }
@@ -641,8 +649,17 @@
     }
     if ('lookreset' in d) { UI.look = null; renderPanel(); return; }
     if ('restyle' in d) { modDone(G.sim.restyle(UI.modPet, UI.look), '換好新造型了！'); return; }
-    if (d.el) { modDone(G.sim.changeElement(UI.modPet, d.el), `改成${G.ELEMENTS[d.el].name}！`); return; }
-    if (d.tal) { modDone(G.sim.changeTalent(UI.modPet, d.tal), `天賦改成「${G.TALENTS[d.tal].name}」！`); return; }
+    if (d.el || d.tal) {
+      const p = modPetObj(), isEl = !!d.el, cost = isEl ? G.MOD.element(p.bt.lvl) : G.MOD.talent(p.bt.lvl);
+      const what = isEl ? `${G.ELEMENTS[p.bt.el].name} → <b>${G.ELEMENTS[d.el].name}</b>（技能變成「${G.SKILLS[d.el + '_' + p.species].name}」）`
+        : `天賦「${G.TALENTS[p.bt.talent].name}」→ <b>「${G.TALENTS[d.tal].name}」</b>（${G.TALENTS[d.tal].desc}）`;
+      modal(`<h2>確定更改？</h2><p>${p.name}：${what}</p>
+        <div class="kv"><span>花費</span><b class="bad">$${cost}</b><span>目前現金</span><b class="${G.S.money < cost ? 'bad' : ''}">${money(G.S.money)}</b></div>
+        <div class="brow"><button data-closemodal>取消</button><button class="primary" ${isEl ? `data-elok="${d.el}"` : `data-talok="${d.tal}"`} ${G.S.money < cost ? 'disabled' : ''}>確定花 $${cost} 更改</button></div>`);
+      return;
+    }
+    if (d.elok) { closeModal(); modDone(G.sim.changeElement(UI.modPet, d.elok), `改成${G.ELEMENTS[d.elok].name}！`); return; }
+    if (d.talok) { closeModal(); modDone(G.sim.changeTalent(UI.modPet, d.talok), `天賦改成「${G.TALENTS[d.talok].name}」！`); return; }
     if (d.train) { modDone(G.sim.train(UI.modPet, d.train), `${G.TRAIN_NAME[d.train]} 訓練完成！`); return; }
   }
   function onChange(e) {
@@ -726,6 +743,7 @@
     document.addEventListener('click', onClick);
     document.addEventListener('change', onChange);
     document.addEventListener('input', e => {
+      if (e.target.id === 'ownerName') { const el = $('#ownerPrev'); if (el) el.textContent = e.target.value.trim() || '店長'; return; }
       if (e.target.id !== 'bgmVol') return;
       G.settings.bgmVol = +e.target.value; $('#bgmVolN').textContent = e.target.value; saveSettings();
     });
@@ -751,9 +769,10 @@
       toast(`第 ${rec.day} 天結算：淨利 ${money(rec.net)}${rec.rivalHit ? `，行銷打掉對手 $${rec.rivalHit}` : ''}（看「財報」）`);
       if ((UI.view === 'shop' && (UI.tab === 'fin' || UI.tab === 'hire')) || UI.view === 'mkt' || UI.view === 'map') renderPanel();
     });
+    $('[data-settings]').innerHTML = `${ic('gear')} 設定`;
     $('#hCoin').src = D.iconURL('coin', 2); $('#hStar').src = D.iconURL('star', 2);
     fitStage();
-    if (loadSave()) renderPanel();
+    if (loadSave()) { renderPanel(); setBrand(); }
     else showStart();
     if (G.BGM) G.BGM.init();
     requestAnimationFrame(frame);

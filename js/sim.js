@@ -161,9 +161,9 @@
     for (let i = 0; i < 4; i++) S.cand.push(G.makePet(pick(sp), { lvl }));
   }
 
-  sim.newGame = function (faction) {
+  sim.newGame = function (faction, owner) {
     S = {
-      v: 1, faction, money: G.START_MONEY, day: 1, t: 0, rep: 2.5, furn: [], pets: [], custs: [], cand: [],
+      v: 1, faction, owner: owner || '', freeRolls: 1, money: G.START_MONEY, day: 1, t: 0, rep: 2.5, furn: [], pets: [], custs: [], cand: [],
       nextId: 1, spawnT: 1.5, stats: newStats(), total: newTotal(), hist: [], paused: false,
     };
     G.START_LAYOUT[faction].forEach(([type, x, y]) => addFurn(type, x, y));
@@ -542,7 +542,7 @@
     };
     S.hist.push(rec); if (S.hist.length > 60) S.hist.shift();
     S.day++; S.t = 0; S.stats = newStats();
-    rollCandidates();
+    S.freeRolls = Math.min(G.FREE_ROLL_MAX, (S.freeRolls || 0) + 1);   // 第 9 輪：不自動換人，改送免費換一批
     G.emit('dayEnd', rec);
   }
 
@@ -636,6 +636,7 @@
 
   sim.setRole = function (id, role) { const p = petById(id); if (p) p.role = role; };
   sim.reroll = function () {
+    if (S.freeRolls > 0) { S.freeRolls--; rollCandidates(); return 'ok'; }
     if (S.money < G.REROLL_COST) return 'money';
     spend(G.REROLL_COST);
     rollCandidates();

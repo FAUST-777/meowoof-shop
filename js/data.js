@@ -24,6 +24,9 @@ window.G = window.G || {};
   G.MAX_STAFF = 12;
   G.MAX_CUSTS = 18;
   G.REROLL_COST = 30;
+  G.FREE_ROLL_MAX = 7;   // 第 9 輪：每天打烊送 1 次免費換一批，最多存 7 次
+  G.OWNER_MAX = 8;
+  G.shopTitle = S => (S && S.owner ? `${S.owner} 的吸貓擼狗店` : '喵汪星人吸貓擼狗店');
   G.DONATE_URL = 'https://www.paypal.com/paypalme/doge9687';   // 斗內連結（清空＝隱藏斗內區，上架商店版用）
   G.BASE_PRICE = 25;     // 一組客人基本消費
   G.PATIENCE = 45;       // 客人耐心（秒）

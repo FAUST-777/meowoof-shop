@@ -151,6 +151,7 @@
     el_fang: { p: { o: '#ff9f43', w: '#fffaf2' }, m: ['oooooo', 'w.ww.w', 'w.ww.w', '......', '.w..w.', 'oooooo'] },
     el_belly: { p: { p: '#ffb3c7', P: '#ff7aa8' }, m: ['.pppp.', 'pppppp', 'ppPPpp', 'ppPPpp', 'pppppp', '.pppp.'] },
     el_roll: { p: { b: '#5ab8ff', w: '#e8f6ff' }, m: ['.bbbb.', 'bw...b', 'b..b.b', 'b.bb.b', 'b....b', '.bbbb.'] },
+    gear: { p: { g: '#e8eef5', k: '#8a93a6' }, m: ['..g.g..', '.ggggg.', 'ggk.kgg', '.g...g.', 'ggk.kgg', '.ggggg.', '..g.g..'] },
     // 戰鬥狀態（小圖示）
     st_bleed: { p: { r: '#ff4d4d' }, m: ['.r.', 'rrr', 'rrr', '.r.'] },
     st_broken: { p: { w: '#f4efe0', k: '#6b5638' }, m: ['www', 'wkw', 'kww', 'www'] },
@@ -255,7 +256,7 @@
     const f = G.FACTIONS[S.faction];
     signBoard(true, C / 2, 1.12, 92, 10, '#ffd166');
     signs = [
-      { along: C / 2, z: 1.12, text: '吸貓擼狗店', size: 9.5, color: '#5a3a22', icon: S.faction === 'woof' ? 'dog' : S.faction === 'meow' ? 'cat' : 'paw' },
+      { along: C / 2, z: 1.12, text: S.owner ? `${S.owner}的吸貓擼狗店` : '吸貓擼狗店', size: S.owner ? Math.min(9.5, 9.5 * 7 / (S.owner.length + 6)) : 9.5, color: '#5a3a22', icon: S.faction === 'woof' ? 'dog' : S.faction === 'meow' ? 'cat' : 'paw' },
       { along: C / 2, z: 0.48, text: f.name + ' 地球分店', size: 6, color: '#7d6bb5' },
     ];
     // 牆頂
@@ -812,9 +813,10 @@
       Object.keys(u.st || {}).forEach((k, i) => icon('st_' + k, sx - 4 + i * 5, y - 23));
     });
     (sc.bursts || []).forEach(b => {
-      const [sx, sy] = P(b.wx, b.wy, 0), r = 3 + b.k * 9;
-      ctx.fillStyle = b.color;
-      for (let a = 0; a < 8; a++) { const ang = a * Math.PI / 4 + b.k; ctx.fillRect(R(sx + Math.cos(ang) * r), R(sy - 12 + Math.sin(ang) * r * 0.6), 2, 2); }
+      const [sx, sy] = P(b.wx, b.wy, 0);
+      ctx.save(); ctx.globalAlpha = b.k > 0.6 ? (1 - b.k) / 0.4 : 1;
+      hitFx(b.fx, sx, sy - 12, b.k, b.color);
+      ctx.restore();
     });
     (sc.fx || []).forEach(e => {
       const [sx, sy] = P(e.wx, e.wy, 0), spr = ICONS[e.text] ? iconSprite(e.text) : textSprite(e.text, e.color);
@@ -849,6 +851,58 @@
       }
     }
   };
+
+  // ---- 第 9 輪：屬性攻擊特效（cx,cy＝目標身體中心，k：0→1）----
+  function hitFx(kind, cx, cy, k, color) {
+    const c = ctx, line = (x1, y1, x2, y2, w, col) => { c.strokeStyle = col; c.lineWidth = w; c.beginPath(); c.moveTo(R(x1), R(y1)); c.lineTo(R(x2), R(y2)); c.stroke(); };
+    c.lineCap = 'round';
+    if (kind === 'claw') {          // 三道抓痕，一道一道劃下去
+      for (let i = 0; i < 3; i++) {
+        const t = Math.min(1, Math.max(0, k * 3.2 - i * 0.45)); if (!t) continue;
+        const x0 = cx - 7 + i * 4, y0 = cy - 8;
+        line(x0, y0, x0 + 6 * t, y0 + 15 * t, 3, '#7a1010'); line(x0, y0, x0 + 6 * t, y0 + 15 * t, 1.4, '#ff6b6b');
+      }
+    } else if (kind === 'fang') {   // 上下兩排牙咬合
+      const g = Math.max(0, 7 * (1 - Math.min(1, k * 2.5)));
+      [[-1, cy - 3 - g], [1, cy + 3 + g]].forEach(([d, y]) => {
+        c.fillStyle = '#fffaf2'; c.strokeStyle = '#3b2a35'; c.lineWidth = 1;
+        for (let i = -2; i <= 2; i++) { c.beginPath(); c.moveTo(cx + i * 3 - 1.5, y); c.lineTo(cx + i * 3 + 1.5, y); c.lineTo(cx + i * 3, y - d * 4); c.closePath(); c.fill(); c.stroke(); }
+      });
+      if (k > 0.4) { c.fillStyle = '#ff9f43'; for (let i = 0; i < 6; i++) { const a = i * 1.05; c.fillRect(R(cx + Math.cos(a) * (6 + k * 8)), R(cy + Math.sin(a) * (4 + k * 6)), 2, 2); } }
+    } else if (kind === 'bone') {   // 骨頭砸下＋裂痕
+      const y = cy - 14 * (1 - Math.min(1, k * 3));
+      c.save(); c.translate(cx, y); c.rotate(k * 4); c.fillStyle = '#f4efe0'; c.strokeStyle = '#3b2a35'; c.lineWidth = 1;
+      c.fillRect(-5, -1, 10, 2); [[-5, -2], [-5, 1], [5, -2], [5, 1]].forEach(([x, yy]) => { c.beginPath(); c.arc(x, yy + 0.5, 1.8, 0, 7); c.fill(); });
+      c.restore();
+      if (k > 0.3) { const t = Math.min(1, (k - 0.3) * 3); [[-1, -1], [1, -0.6], [0.4, 1], [-0.8, 0.8]].forEach(([dx, dy]) => line(cx, cy, cx + dx * 9 * t, cy + dy * 7 * t, 1, '#ffffff')); }
+    } else if (kind === 'voice') {  // 擴散音波圈
+      c.strokeStyle = '#ffd34d'; c.lineWidth = 1.5;
+      for (let i = 0; i < 3; i++) { const t = k * 1.4 - i * 0.2; if (t <= 0 || t > 1) continue; ell(c, cx, cy, 3 + t * 14, (3 + t * 14) * 0.6); c.stroke(); }
+    } else if (kind === 'shadow') { // 紫黑煙霧
+      for (let i = 0; i < 7; i++) {
+        const a = i * 0.9 + k * 2, r = 2 + k * 10;
+        c.fillStyle = i % 2 ? '#a070ff' : '#3a2560';
+        ell(c, cx + Math.cos(a) * r, cy + Math.sin(a) * r * 0.6 - k * 4, 3 + k * 3, 2 + k * 2); c.fill();
+      }
+    } else if (kind === 'roll') {   // 旋轉衝撞＋塵土
+      c.strokeStyle = '#5ab8ff'; c.lineWidth = 2;
+      for (let i = 0; i < 3; i++) { const a = k * 12 + i * 2.1; c.beginPath(); c.arc(cx, cy, 8, a, a + 1.2); c.stroke(); }
+      c.fillStyle = '#c9b48a'; for (let i = 0; i < 5; i++) { ell(c, cx - 10 + i * 5, cy + 9 - k * 3, 2 + k * 2, 1.4 + k); c.fill(); }
+    } else if (kind === 'belly') {  // 粉紅護盾泡泡
+      c.strokeStyle = '#ffb3c7'; c.lineWidth = 2; ell(c, cx, cy, 10 + k * 2, 11 + k * 2); c.stroke();
+      c.fillStyle = 'rgba(255,179,199,.25)'; c.fill();
+      c.fillStyle = '#ffffff'; c.fillRect(R(cx - 5), R(cy - 7), 2, 2);
+    } else if (kind === 'heal') {   // 綠色十字往上飄
+      c.fillStyle = '#7cf0a0';
+      [[-6, 0], [5, 3], [0, -3]].forEach(([dx, dy], i) => { const x = R(cx + dx), y = R(cy + dy - k * 12 - i * 2); c.fillRect(x - 1, y - 3, 2, 6); c.fillRect(x - 3, y - 1, 6, 2); });
+    } else if (kind === 'bleed') {  // 血滴往下掉
+      c.fillStyle = '#ff4d4d';
+      [[-4, 0], [2, -3], [5, 1]].forEach(([dx, dy]) => { const y = R(cy + dy + k * 12); c.fillRect(R(cx + dx), y, 2, 3); c.fillRect(R(cx + dx), y - 1, 1, 1); });
+    } else if (kind !== 'miss') {   // 其他：原本的爆點
+      const r = 3 + k * 9; c.fillStyle = color;
+      for (let a = 0; a < 8; a++) { const ang = a * Math.PI / 4 + k; c.fillRect(R(cx + Math.cos(ang) * r), R(cy + Math.sin(ang) * r * 0.6), 2, 2); }
+    }
+  }
 
   // 點到哪隻貓狗（像素畫布座標）
   D.pickPetAt = function (clientX, clientY) {
