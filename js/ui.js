@@ -30,7 +30,7 @@
       return `<button class="fcard" data-faction="${k}">${ic(FICON[k], 5)}<b>${f.name}</b><small>${f.desc}</small></button>`;
     }).join('');
     modal(`<h2>喵汪星人吸貓擼狗店</h2>
-      <p class="lead">貓星人和狗星人降落地球，發現地球人超愛摸毛……<br>先在台北開一間「吸貓擼狗店」，再一路收購全台灣的貓狗店！</p>
+      <p class="lead">貓星人和狗星人降落地球，發現地球人超愛摸毛……<br>先在台北開一間「吸貓擼狗店」，再一路收購全世界的貓狗店！</p>
       <h3>選擇你的陣營</h3><div class="fgrid">${cards}</div>`);
   }
 
@@ -103,7 +103,7 @@
         <li>貓狗摸久了會累，會自己去<b>飼料碗</b>吃飯，再去<b>貓跳台／狗狗睡墊</b>休息。</li>
         <li>客人頭上 ${ic('cat', 1)}／${ic('dog', 1)} 是偏好，被喜歡的種族摸收入 +25%，不合 -20%。</li>
         <li>項圈<b style="color:#ff4f9a">粉色</b>＝服務、<b style="color:#1fae5b">綠色</b>＝結帳，在「員工」切換。</li>
-        <li>上方「收購戰鬥」可以在台灣地圖上挑戰別家店；「行銷投放」買廣告；「貓狗改造」改名、換裝、換技能、訓練，打到對方存款歸零就收購，每天多一筆分店收入。</li>
+        <li>上方「收購戰鬥」可以在世界地圖上挑戰別家店；「行銷投放」買廣告；「貓狗改造」改名、換裝、換技能、訓練，打到對方存款歸零就收購，每天多一筆分店收入。</li>
         <li>每天打烊自動結算，到「財報」看每天的營收與結餘。</li></ul></section>
       <section class="card"><h3>${ic(FICON[G.S.faction])} ${f.name}</h3><p class="muted">${f.desc}</p>
         <button class="danger" data-reset>${resetArm ? '確定要重新開店？（存檔會清掉）' : '重新開店'}</button></section>`;
@@ -183,7 +183,7 @@
         </tbody></table></div></section>`;
   }
 
-  // ---------------- 台灣地圖 ----------------
+  // ---------------- 世界地圖 ----------------
   function mapPanel() {
     const S = G.S, m = G.sim.metrics();
     const r = UI.rival && B.rival(UI.rival);
@@ -204,11 +204,11 @@
     }
     const list = G.RIVALS.map(rv => {
       const w = S.world.shops[rv.id];
-      return `<button class="rrow ${rv.id === UI.rival ? 'on' : ''}" data-rival="${rv.id}">${ic(w.owned ? 'houseG' : 'houseR', 1)}<b>${rv.city}</b><span>Lv${rv.lvl}</span><span>${w.owned ? '已收購' : '$' + w.cash}</span></button>`;
+      return `<button class="rrow ${w.owned ? 'owned' : ''} ${rv.id === UI.rival ? 'on' : ''}" data-rival="${rv.id}">${ic(w.owned ? 'houseG' : 'houseR', 1)}<b>${rv.city}</b><span>Lv${rv.lvl}</span><span>${w.owned ? '已收購' : '$' + w.cash}</span></button>`;
     }).join('');
     return `<section class="card"><h3>${ic('flag')}收購進度 ${m.owned} / ${G.RIVALS.length}</h3>
         <div class="kv"><span>現金</span><b>${money(S.money)}</b><span>分店日收</span><b class="good">+$${m.branch}</b></div></section>
-      ${sel}<section class="card"><h3>全台店家</h3><div class="rlist">${list}</div></section>`;
+      ${sel}<section class="card"><h3>全世界店家</h3><p class="muted">綠色＝已收購的分店。</p><div class="rlist">${list}</div></section>`;
   }
 
   // ---------------- 行銷投放／貓狗改造 ----------------
@@ -436,7 +436,7 @@
     else if (UI.view === 'prep') html = prepPanel();
     else html = battlePanel();
     $('#tabBody').innerHTML = html;
-    $('#stage').classList.toggle('battle', UI.view === 'prep' || UI.view === 'battle');
+    $('#stage').classList.toggle('battle', UI.view === 'prep' || UI.view === 'battle' || UI.view === 'map');   // 地圖也收起四角（世界地圖邊角有陸地）
     dynUpdate();
     if (UI.view === 'battle') updBattleLog();
   }

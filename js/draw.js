@@ -676,30 +676,38 @@
     });
   };
 
-  // ================= 台灣地圖 =================
-  const mapXY = (lon, lat) => [R(236 + (lon - 120.85) * 72), R(146 - (lat - 23.55) * 80)];
+  // ================= 世界地圖（第 8 輪）=================
+  // 等距圓柱投影：經度 -80～156、緯度 75～-71，每度 2 像素
+  const mapXY = (lon, lat) => [R((lon + 80) * 2), R((75 - lat) * 2)];
   let mapC = null;
   function buildMap() {
     mapC = mk(AW, AH); const c = mapC.getContext('2d');
-    c.fillStyle = '#2d5d8f'; c.fillRect(0, 0, AW, AH);
+    const SEA = '#2d5d8f';
+    c.fillStyle = SEA; c.fillRect(0, 0, AW, AH);
     const rand = G.rng(7);
     c.fillStyle = '#4a7fb5';
     for (let i = 0; i < 160; i++) c.fillRect(R(rand() * AW), R(rand() * AH), 3, 1);
-    const land = pts => { c.beginPath(); pts.forEach(([lo, la], i) => { const [x, y] = mapXY(lo, la); if (i) c.lineTo(x, y); else c.moveTo(x, y); }); c.closePath(); };
-    [G.TAIWAN, G.PENGHU].forEach(pts => { land(pts); c.lineWidth = 5; c.strokeStyle = '#f1e2c8'; c.stroke(); c.fillStyle = '#7bc96f'; c.fill(); });
-    // 西部平原比較淺
-    c.save(); land(G.TAIWAN); c.clip();
-    c.fillStyle = '#9bd67f';
-    G.TAIWAN.forEach(([lo, la]) => { if (lo < 120.9) { const [x, y] = mapXY(lo + 0.12, la); ell(c, x, y, 16, 10); c.fill(); } });
+    // 經緯線
+    c.fillStyle = 'rgba(255,255,255,.07)';
+    for (let lon = -60; lon <= 150; lon += 30) c.fillRect(mapXY(lon, 0)[0], 0, 1, AH);
+    for (let lat = -60; lat <= 60; lat += 30) c.fillRect(0, mapXY(0, lat)[1], AW, 1);
+    const shape = pts => { c.beginPath(); pts.forEach(([lo, la], i) => { const [x, y] = mapXY(lo, la); if (i) c.lineTo(x, y); else c.moveTo(x, y); }); c.closePath(); };
+    const lands = G.WORLD.land.concat([G.TAIWAN]);
+    // 先畫一圈沙灘描邊，再填陸地，最後挖內海
+    lands.forEach(pts => { shape(pts); c.lineWidth = 3; c.strokeStyle = '#f1e2c8'; c.stroke(); });
+    lands.forEach(pts => { shape(pts); c.fillStyle = '#7bc96f'; c.fill(); });
+    G.WORLD.sea.forEach(pts => { shape(pts); c.fillStyle = SEA; c.fill(); });
+    // 沙漠、雪地、森林色塊（剪在陸地裡）
+    c.save(); c.beginPath();
+    lands.forEach(pts => pts.forEach(([lo, la], i) => { const [x, y] = mapXY(lo, la); if (i) c.lineTo(x, y); else c.moveTo(x, y); }));
+    c.clip('nonzero');
+    const blob = (lon, lat, rx, ry, col) => { const [x, y] = mapXY(lon, lat); ell(c, x, y, rx, ry); c.fillStyle = col; c.fill(); };
+    [[10, 24, 30, 10], [45, 23, 12, 8], [130, -25, 18, 10], [105, 42, 20, 7], [-110, 33, 8, 5]].forEach(([lo, la, rx, ry]) => blob(lo, la, rx, ry, '#e2cf8f'));
+    [[100, 65, 60, 12], [-100, 62, 40, 10], [-40, 74, 20, 12]].forEach(([lo, la, rx, ry]) => blob(lo, la, rx, ry, '#e8f1f2'));
+    [[-60, -5, 16, 10], [20, 0, 10, 8], [110, 0, 12, 6]].forEach(([lo, la, rx, ry]) => blob(lo, la, rx, ry, '#4fae5e'));
     c.restore();
-    // 中央山脈
-    const ridge = [[121.5, 24.72], [121.35, 24.48], [121.22, 24.22], [121.1, 23.95], [121.02, 23.68], [120.95, 23.4], [120.9, 23.12], [120.86, 22.84], [120.82, 22.55], [120.78, 22.28]];
-    ridge.forEach(([lo, la], i) => {
-      const [x, y] = mapXY(lo, la), h = i > 1 && i < 7 ? 9 : 7;
-      c.fillStyle = '#3f8a52'; c.beginPath(); c.moveTo(x - h, y + 5); c.lineTo(x, y - h); c.lineTo(x + h, y + 5); c.closePath(); c.fill();
-      c.fillStyle = '#2f6e45'; c.beginPath(); c.moveTo(x, y - h); c.lineTo(x + h, y + 5); c.lineTo(x + 2, y + 5); c.closePath(); c.fill();
-      if (i > 2 && i < 6) { c.fillStyle = '#ffffff'; c.beginPath(); c.moveTo(x - 3, y - h + 4); c.lineTo(x, y - h); c.lineTo(x + 3, y - h + 4); c.closePath(); c.fill(); }
-    });
+    G.WORLD.sea.forEach(pts => { shape(pts); c.fillStyle = SEA; c.fill(); });
+    c.fillStyle = '#e8f1f2'; c.fillRect(0, mapXY(0, -66)[1], AW, AH);
     pixelize(mapC, { k: 16 });
   }
   D.renderMap = function (now, selId) {
