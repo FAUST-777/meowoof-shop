@@ -486,18 +486,19 @@
     Object.keys(S.ads).forEach(id => { const a = G.ADS[id], cur = S.ads[id]; if (!a || !a.rival) return; if (a.rival === 'all' || cur.target === rid) pct += a.rivalPct; });
     return Math.min(0.5, pct);
   };
-  sim.buyAd = function (id, target) {
+  sim.buyAd = function (id, target, days) {
     const a = G.ADS[id];
     if (!a) return 'none';
+    const d = G.AD_DAYS.includes(days) ? days : G.AD_DAYS[0], cost = G.adPrice(id, d);
     if (a.rival === 'one') {
       const w = target && S.world.shops[target];
       if (!w || w.owned) return 'target';
     }
-    if (S.money < a.cost) return 'money';
-    spend(a.cost); S.total.mkt += a.cost; S.stats.mkt += a.cost;
+    if (S.money < cost) return 'money';
+    spend(cost); S.total.mkt += cost; S.stats.mkt += cost;
     const cur = S.ads[id];
-    if (cur) { cur.left += a.days; if (a.rival === 'one') cur.target = target; }
-    else S.ads[id] = { left: a.days, target: a.rival === 'one' ? target : null };
+    if (cur) { cur.left += d; if (a.rival === 'one') cur.target = target; }
+    else S.ads[id] = { left: d, target: a.rival === 'one' ? target : null };
     if (a.rep) S.rep = clamp(S.rep + a.rep, 0.5, 5);
     if (a.risk && Math.random() < a.risk) { S.rep = clamp(S.rep - a.riskRep, 0.5, 5); return 'caught'; }
     return 'ok';

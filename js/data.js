@@ -274,6 +274,9 @@ window.G = window.G || {};
     troll: { name: '網軍', cost: 450, days: 3, traffic: 0.1, rival: 'one', rivalPct: 0.12, risk: 0.2, riskRep: 0.5, desc: '指定一家對手狂刷負評，對方存款每天大失血；20% 機率被抓包，評價 -0.5。' },
   };
   G.AD_ORDER = ['seo', 'geo', 'net', 'ott', 'jensen', 'troll'];
+  // 第 8 輪：投放天數可選，價格依天數等比（cost／days＝每天單價）
+  G.AD_DAYS = [3, 5, 10];
+  G.adPrice = (id, d) => Math.round(G.ADS[id].cost / G.ADS[id].days * d);
   G.AD_ICON = { seo: 'chart', geo: 'star', net: 'flag', ott: 'shop', jensen: 'coin', troll: 'anger' };
 
   // ---- 改造價格（數值都在這）----

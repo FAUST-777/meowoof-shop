@@ -2,7 +2,7 @@
 (function () {
   const G = window.G, D = G.DRAW, B = G.battle;
   const $ = s => document.querySelector(s);
-  const UI = G.UI = { view: 'shop', tab: 'shop', tool: null, speed: 1, sel: null, rival: null, modPet: null, look: null, troll: null };
+  const UI = G.UI = { view: 'shop', tab: 'shop', tool: null, speed: 1, sel: null, rival: null, modPet: null, look: null, troll: null, adDays: {} };
   const SAVE_KEY = 'meowoof-save-v1';
   let modalOpen = false, fireArm = null, resetArm = false, toastT = null, BP = null;
   const ic = (name, s) => `<img class="pxi" src="${D.iconURL(name, s || 2)}" alt="">`;
@@ -231,19 +231,20 @@
     const open = G.RIVALS.filter(r => !S.world.shops[r.id].owned);
     if (!UI.troll || S.world.shops[UI.troll].owned) UI.troll = (S.ads.troll && S.ads.troll.target) || (open[0] && open[0].id) || null;
     const cards = G.AD_ORDER.map(id => {
-      const a = G.ADS[id], cur = S.ads[id];
+      const a = G.ADS[id], cur = S.ads[id], dd = UI.adDays[id] || G.AD_DAYS[0], price = G.adPrice(id, dd);
+      const daySel = `<div class="seg days">${G.AD_DAYS.map(n => `<button class="${n === dd ? 'on' : ''}" data-addays="${id}:${n}">${n} 天<small>$${G.adPrice(id, n)}</small></button>`).join('')}</div>`;
       const tgt = a.rival === 'one' ? `<label class="tgt">目標 <select data-troll>${open.map(r => `<option value="${r.id}" ${r.id === UI.troll ? 'selected' : ''}>${r.city} ${r.name}（$${S.world.shops[r.id].cash}）</option>`).join('')}</select></label>` : '';
       return `<section class="card ad ${cur ? 'live' : ''}"><h3>${ic(AD_ICON[id])} ${a.name}${cur ? `<span class="chip on">投放中・剩 ${cur.left} 天</span>` : ''}</h3>
-        <p class="muted">${a.desc}</p><div class="effs">${adEffects(a)}<span class="eff dim">${a.days} 天</span></div>
+        <p class="muted">${a.desc}</p><div class="effs">${adEffects(a)}</div>
         ${cur && a.rival === 'one' && cur.target ? `<p class="warn">正在攻擊：${B.rival(cur.target).name}</p>` : ''}${tgt}
-        <div class="prow"><span class="wage">$${a.cost}</span><button class="primary" data-ad="${id}" ${a.rival === 'one' && !open.length ? 'disabled' : ''}>${cur ? `加碼 +${a.days} 天` : '投放'}</button></div></section>`;
+        <div class="prow">${daySel}<button class="primary" data-ad="${id}" ${a.rival === 'one' && !open.length ? 'disabled' : ''}>${cur ? `加碼 +${dd} 天` : `投放 ${dd} 天`} $${price}</button></div></section>`;
     }).join('');
     const hits = open.filter(r => G.sim.rivalHitPct(r.id)).length;
     return `<section class="card"><h3>${ic('mega')}目前效果</h3>
         <div class="kv"><span>來客</span><b class="${fx.traffic ? 'good' : ''}">+${pct(fx.traffic)}</b><span>客單</span><b class="${fx.spend ? 'good' : ''}">+${pct(fx.spend)}</b>
         <span>耐心</span><b class="${fx.patience ? 'good' : ''}">+${pct(fx.patience)}</b><span>被打擊對手</span><b>${hits} 家</b>
         <span>現金</span><b>${money(S.money)}</b><span>累計行銷</span><b>$${S.total.mkt || 0}</b></div>
-        <p class="muted">不同廣告效果會疊加，同一檔再買＝延長天數。客人變多要記得多擺摸摸台、多請貓狗，不然排不到會生氣。打烊時扣對手存款，存款越少，越少場就能收購。</p></section>${cards}`;
+        <p class="muted">可選投放 3／5／10 天，價格依天數等比。不同廣告效果會疊加，同一檔再買＝延長天數。客人變多要記得多擺摸摸台、多請貓狗，不然排不到會生氣。打烊時扣對手存款，存款越少，越少場就能收購。</p></section>${cards}`;
   }
   const modPetObj = () => G.S.pets.find(p => p.id === UI.modPet);
   function modPanel() {
@@ -501,8 +502,9 @@
     if ('bskip' in d) { skipBattle(); return; }
     // 行銷投放／改造
     if (d.modpet) { UI.modPet = +d.modpet; UI.look = null; if (UI.view !== 'mod') setView('mod'); else renderPanel(); return; }
+    if (d.addays) { const [id, n] = d.addays.split(':'); UI.adDays[id] = +n; renderPanel(); return; }
     if (d.ad) {
-      const a = G.ADS[d.ad], r = G.sim.buyAd(d.ad, UI.troll);
+      const a = G.ADS[d.ad], r = G.sim.buyAd(d.ad, UI.troll, UI.adDays[d.ad] || G.AD_DAYS[0]);
       if (r === 'ok') toast(`${a.name} 投放成功！`); else if (r === 'caught') toast('網軍被抓包了！評價 -' + a.riskRep); else toast(MSG[r] || r);
       if (r === 'ok' || r === 'caught') save();
       renderPanel(); return;
