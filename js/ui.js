@@ -329,7 +329,7 @@
       const a = G.ADS[id], cur = S.ads[id], dd = UI.adDays[id] || G.AD_DAYS[0], price = G.adPrice(id, dd);
       const daySel = `<div class="seg days">${G.AD_DAYS.map(n => `<button class="${n === dd ? 'on' : ''}" data-addays="${id}:${n}">${n} 天<small>$${G.adPrice(id, n)}</small></button>`).join('')}</div>`;
       const tgt = a.rival === 'one' ? `<label class="tgt">目標 <select data-troll>${open.map(r => `<option value="${r.id}" ${r.id === UI.troll ? 'selected' : ''}>${r.city} ${r.name}（$${S.world.shops[r.id].cash}）</option>`).join('')}</select></label>` : '';
-      return `<section class="card ad ${cur ? 'live' : ''}"><h3>${ic(AD_ICON[id])} ${a.name}${cur ? `<span class="chip on">投放中・剩 ${cur.left} 天</span>` : ''}</h3>
+      return `<section class="card mktcard ${cur ? 'live' : ''}"><h3>${ic(AD_ICON[id])} ${a.name}${cur ? `<span class="chip on">投放中・剩 ${cur.left} 天</span>` : ''}</h3>
         <p class="muted">${a.desc}</p><div class="effs">${adEffects(a)}</div>
         ${cur && a.rival === 'one' && cur.target ? `<p class="warn">正在攻擊：${B.rival(cur.target).name}</p>` : ''}${tgt}
         <div class="prow">${daySel}<button class="primary" data-ad="${id}" ${a.rival === 'one' && !open.length ? 'disabled' : ''}>${cur ? `加碼 +${dd} 天` : `投放 ${dd} 天`} $${price}</button></div></section>`;

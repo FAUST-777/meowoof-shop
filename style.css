@@ -267,7 +267,7 @@ table.fin small { color: var(--muted); margin-left: 2px; }
 
 /* ---- 第 6 輪：行銷投放、貓狗改造 ---- */
 .chip.on { background: var(--green); color: #fff; margin-left: auto; }
-.card.ad.live { background: #effbe9; }
+.card.mktcard.live { background: #effbe9; }
 .effs { display: flex; flex-wrap: wrap; gap: 4px; margin: 4px 0; }
 .eff { font-size: 12px; background: #2a2040; color: #ffd166; padding: 1px 6px; }
 .eff.dim { background: #e2d6fa; color: var(--ink); }
