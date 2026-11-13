@@ -565,6 +565,7 @@
     const info = UI.view === 'mod';
     $('#infoBoard').hidden = !info; $('#boardScroll').hidden = info;
     $('#stage').classList.toggle('info', info);
+    $('#stage').classList.toggle('mkt', UI.view === 'mkt');   // 手機：行銷投放不顯示店面，廣告卡片直接在最上面
     if (info) { const h = infoBoardHtml(); if ($('#infoBoard').innerHTML !== h) $('#infoBoard').innerHTML = h; }
     $('#stage').classList.toggle('battle', UI.view === 'prep' || UI.view === 'battle' || UI.view === 'map');   // 地圖也收起四角（世界地圖邊角有陸地）
     dynUpdate();
