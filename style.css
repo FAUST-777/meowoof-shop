@@ -108,6 +108,13 @@ main { flex: 1; display: flex; min-height: 0; }
 .mbox h2 { margin: 0 0 6px; }
 .mbox h3 { margin: 14px 0 8px; font-size: 15px; }
 .lead { color: var(--muted); margin: 0; }
+/* 開場動畫（同天空裂洞物語） */
+#splash { position: fixed; inset: 0; z-index: 1000; display: flex; align-items: center; justify-content: center; background: #fff;
+  animation: splashDark 1.6s ease-in-out .2s forwards; transition: opacity .7s ease; cursor: pointer; }
+#splash img { width: min(420px, 72vw); height: auto; opacity: 0; animation: splashLogo 1s ease 1.8s forwards; }
+#splash.out { opacity: 0; pointer-events: none; }
+@keyframes splashDark { to { background: #000; } }
+@keyframes splashLogo { to { opacity: 1; } }
 .mhead { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .mhead h2 { margin: 0; }
 .tog { display: flex; align-items: center; gap: 6px; font-weight: bold; cursor: pointer; }
