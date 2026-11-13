@@ -301,7 +301,7 @@
       sel = `<section class="card rival"><h3>${ic(w.owned ? 'houseG' : 'houseR')} ${r.name}</h3>
         <div class="kv"><span>地點</span><b>${r.city}</b><span>陣營</span><b>${G.FACTIONS[r.fac].name}</b>
           <span>戰鬥員</span><b>Lv${r.lvl}</b><span>戰績</span><b>${w.wins} 勝 ${w.losses} 敗</b>
-          <span>每場賭注</span><b>$${stake}</b><span>收購後日收</span><b class="good">+$${G.branchIncome(r)}</b></div>
+          <span>每場賭注</span><b>$${stake}</b><span>收購需贏</span><b>${G.winsNeed(r)} 場</b><span>收購後日收</span><b class="good">+$${G.branchIncome(r)}</b></div>
         ${w.owned ? '<p class="good"><b>已收購！</b>每天都有分店收入。</p>' : `
         <div class="cashbar"><span>對方存款 $${w.cash} / $${r.cash}</span><div class="fbar"><i style="width:${w.cash / r.cash * 100}%;background:#ff6b6b"></i></div></div>
         <p class="muted">敵方 ${t.slots.filter(Boolean).length} 隻　屬性：${els}</p>
@@ -501,7 +501,7 @@
   }
   function stepBattle(dt) {
     if (!BP || BP.done) return;
-    const d = dt * BP.speed;
+    const d = dt * UI.speed;   // 第 11 輪：共用最上面的 1×／2×／4×（II＝暫停）
     BP.t += d;
     BP.fx.forEach(e => { e.k += d; }); BP.fx = BP.fx.filter(e => e.k < 1);
     BP.bursts.forEach(b => { b.k += d / 0.55; }); BP.bursts = BP.bursts.filter(b => b.k < 1);
@@ -539,7 +539,6 @@
   }
   function battlePanel() {
     const R = BP.res, r = R.rival;
-    const sp2 = [1, 2, 4].map(v => `<button class="${BP.speed === v ? 'on' : ''}" data-bspeed="${v}">${v}×</button>`).join('');
     let result = '';
     if (BP.done) {
       const w = G.S.world.shops[r.id];
@@ -552,7 +551,7 @@
     }
     return `<section class="card"><h3>${ic('sword')}我方 vs ${r.name}</h3>
         <p class="muted">賭注 $${R.stake}・我方 ${R.start.ours.length} 隻 vs 對手 ${R.start.theirs.length} 隻</p>
-        <div class="brow">${sp2}<button data-bskip ${BP.done ? 'disabled' : ''}>跳過</button></div></section>
+        <p class="muted">播放速度用最上面的 1×／2×／4×，II 暫停。</p><div class="brow"><button data-bskip ${BP.done ? 'disabled' : ''}>跳過</button></div></section>
       ${result}<section class="card"><h3>戰鬥紀錄</h3><ul class="blog" id="blog"></ul></section>`;
   }
   function updBattleLog() {
@@ -616,6 +615,10 @@
       const nm = (($('#ownerName') || {}).value || '').trim().slice(0, G.OWNER_MAX) || '店長';
       UI.noSave = false; G.sim.newGame(d.faction, nm); setBrand(); closeModal(); UI.speed = 1; UI.view = 'shop'; UI.tab = 'shop'; UI.sel = null; UI.rival = null; BP = null; setTool(null); renderPanel(); save(); return; }
     if (d.view) { setView(d.view); return; }
+    if (d.zoom) {
+      const z = Math.min(3, Math.max(0, (G.settings.zoomLv || 0) + +d.zoom));
+      G.settings.zoomLv = z; saveSettings(); fitStage(); toast(z ? `畫面放大 ${z} 級（左右滑動看全店）` : '畫面恢復原尺寸'); return;
+    }
     if ('fold' in d) { G.settings.stageFold = !G.settings.stageFold; saveSettings(); applyCg(); return; }
     if ('cgtog' in d) { G.settings.cgOpen = !G.settings.cgOpen; saveSettings(); applyCg(); return; }
     if ('settings' in d) { showSettings(); return; }
@@ -652,7 +655,6 @@
     if ('auto' in d) { B.autoTeam(); renderPanel(); save(); return; }
     if ('clear' in d) { G.S.team.slots = B.emptySlots(); renderPanel(); return; }
     if ('fight' in d) { startBattle(); return; }
-    if (d.bspeed) { BP.speed = +d.bspeed; renderPanel(); return; }
     if ('bskip' in d) { skipBattle(); return; }
     // 行銷投放／改造
     if (d.modpet) { UI.modPet = +d.modpet; UI.look = null; if (UI.view !== 'mod') setView('mod'); else renderPanel(); return; }
@@ -735,7 +737,7 @@
     // 手機：四角數據搬到畫面下方；桌機：放回畫面四角
     const home = mobile ? $('#cgrid') : $('#board');
     ['cTL', 'cTR', 'cBL', 'cBR'].forEach(id => { const el = $('#' + id); if (el.parentNode !== home) home.appendChild(el); });
-    const r = D.layout(st.clientWidth - 8, st.clientHeight - 8, mobile);
+    const r = D.layout(st.clientWidth - 8, st.clientHeight - 8, mobile, mobile ? G.settings.zoomLv || 0 : 0);
     const bd = $('#board');
     bd.style.width = r.cssW + 'px'; bd.style.height = r.cssH + 'px';
     bd.style.setProperty('--u', r.unit + 'px');

@@ -528,10 +528,10 @@
     buf = mk(AW, AH); bctx = buf.getContext('2d'); ctx = bctx;
   };
   // 依可用空間決定整數放大倍率（以實體像素計，確保每個像素一樣大）
-  D.layout = function (w, h, mobile) {
+  D.layout = function (w, h, mobile, zoom) {
     const dpr = Math.min(3, window.devicePixelRatio || 1);
     const fit = Math.min(w / AW, mobile ? Infinity : h / AH) * dpr;
-    K = mobile ? Math.max(2, R(fit)) : Math.max(1, Math.floor(fit));
+    K = mobile ? Math.max(2, R(fit)) + (zoom || 0) : Math.max(1, Math.floor(fit));   // zoom：手機放大級數（每級 +1 倍像素）
     cv.width = AW * K; cv.height = AH * K;
     const cssW = AW * K / dpr, cssH = AH * K / dpr;
     cv.style.width = cssW + 'px'; cv.style.height = cssH + 'px';

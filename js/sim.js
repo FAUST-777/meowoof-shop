@@ -131,7 +131,7 @@
   function ensureWorld() {
     S.world = S.world || { shops: {} };
     S.ads = S.ads || {};
-    G.RIVALS.forEach(r => { if (!S.world.shops[r.id]) S.world.shops[r.id] = { cash: r.cash, owned: false, wins: 0, losses: 0 }; });
+    G.RIVALS.forEach(r => { const w = S.world.shops[r.id]; if (!w) S.world.shops[r.id] = { cash: r.cash, owned: false, wins: 0, losses: 0 }; else if (!w.owned && w.cash > r.cash) w.cash = r.cash; });
     // 第 5 輪：舊的九宮格陣型 → 6 格；舊屬性（物理、聲波）或沒有天賦 → 重抽屬性，保留等級經驗
     if (!S.team || !S.team.slots || S.team.slots.length !== 6) S.team = { slots: [null, null, null, null, null, null] };
     S.pets.concat(S.cand).forEach(p => {

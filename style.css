@@ -33,7 +33,7 @@ main { flex: 1; display: flex; min-height: 0; }
 #stage { flex: 1; min-width: 0; position: relative; display: flex; align-items: center; justify-content: center; padding: 4px; background: #2a2145; }
 #board { position: relative; flex: none; }
 .cgtog { display: none; }
-.foldbtn { display: none; }
+.foldbtn, .zoombtns { display: none; }
 #stage.battle .cgtog, #stage.info .cgtog { display: none !important; }
 #cv { display: block; touch-action: manipulation; image-rendering: pixelated; }
 #toast { position: fixed; z-index: 5; left: 50%; top: 60px; transform: translateX(-50%); background: #2a2040; color: #fff; padding: 6px 14px; border: 2px solid #fff; box-shadow: 3px 3px 0 #000; pointer-events: none; white-space: nowrap; }
@@ -160,6 +160,9 @@ button.big { width: 100%; padding: 12px; font-size: 16px; background: var(--main
   #stage.folded { padding: 0; min-height: 40px; }
   #stage.folded > :not(.foldbtn) { display: none !important; }
   #stage.folded .foldbtn { position: static; display: block; width: calc(100% - 12px); margin: 6px; }
+  .zoombtns { display: flex; position: absolute; top: 6px; left: 6px; z-index: 5; gap: 4px; }
+  .zoombtns button { width: 34px; height: 28px; padding: 0; font-weight: bold; background: rgba(255,255,255,.9); }
+  #stage.battle .zoombtns, #stage.info .zoombtns { display: none; }
   .cgtog { display: block; width: calc(100% - 12px); margin: 6px 6px 0; font-size: 13px; padding: 5px; }
   #stage:not(.cgopen) .cgrid { display: none; }
   .cgrid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; padding: 6px; }
@@ -168,7 +171,7 @@ button.big { width: 100%; padding: 12px; font-size: 16px; background: var(--main
   #tabBody { overflow: visible; }
   .tabs { position: sticky; top: 0; background: var(--bg); z-index: 2; }
   .hud { gap: 6px 10px; padding: 6px 10px; }
-  .brand { font-size: 14px; width: 100%; }
+  .brand { font-size: 14px; width: auto; flex: none; max-width: 60%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .hstats { gap: 10px; }
   .fgrid { grid-template-columns: 1fr; }
   .fcard { flex-direction: row; text-align: left; }

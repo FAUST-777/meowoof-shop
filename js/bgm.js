@@ -214,14 +214,16 @@ function update() {
 }
 // 瀏覽器規定：要玩家先點一下／按一下才能出聲
 function unlock() {
-  if (P.ctx) return;
+  // 手機 Chrome：觸控的 pointerdown／touchstart 不算使用者啟用，要等 pointerup／touchend／click；
+  // 之前建好但還是 suspended 的，下一次手勢再 resume
+  if (P.ctx) { if (P.ctx.state !== 'running' && wantVol() > 0 && !document.hidden) P.ctx.resume(); return; }
   const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
   P.ctx = new AC(); P.out = P.ctx.createGain(); P.out.gain.value = wantVol(); P.out.connect(P.ctx.destination);
   update();
 }
 G.BGM = { SONGS, compile, prepare, bus, scheduleStep, render, wav, update, current: () => P.cur && P.cur.id, ctx: () => P.ctx };
 G.BGM.init = function () {
-  ['pointerdown', 'keydown', 'touchstart'].forEach(ev => document.addEventListener(ev, unlock, { capture: true, passive: true }));
+  ['pointerdown', 'pointerup', 'touchend', 'click', 'keydown'].forEach(ev => document.addEventListener(ev, unlock, { capture: true, passive: true }));
   document.addEventListener('visibilitychange', update);
   setInterval(update, 500);
 };

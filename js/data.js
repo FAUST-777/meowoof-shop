@@ -297,26 +297,28 @@ window.G = window.G || {};
   // 對手店家：lvl＝戰鬥員等級、cash＝存款（打到 0 就收購）
   // id 沿用第 4 輪的台灣店家（kl＝第 1 家…ph＝最後一家），舊存檔的收購進度依難度順序直接對應到世界城市
   G.RIVALS = [
-    { id: 'kl', city: '那霸', name: '琉球海風喵屋', lon: 127.68, lat: 26.21, lab: 'r', fac: 'meow', lvl: 1, cash: 300 },
-    { id: 'ts', city: '香港', name: '維港汪汪茶餐廳', lon: 114.17, lat: 22.32, lab: 'l', fac: 'woof', lvl: 1, cash: 400 },
-    { id: 'ty', city: '馬尼拉', name: '馬尼拉毛孩咖啡', lon: 120.98, lat: 14.6, lab: 'r', fac: 'mix', lvl: 2, cash: 500 },
-    { id: 'il', city: '上海', name: '外灘貓舍', lon: 121.47, lat: 31.23, lab: 'l', fac: 'meow', lvl: 2, cash: 600 },
-    { id: 'hc', city: '首爾', name: '首爾珍島犬館', lon: 126.98, lat: 37.57, lab: 'l', fac: 'woof', lvl: 3, cash: 800 },
-    { id: 'ml', city: '東京', name: '東京招財貓本舖', lon: 139.69, lat: 35.69, lab: 'r', fac: 'meow', lvl: 3, cash: 900 },
-    { id: 'tc', city: '曼谷', name: '曼谷嘟嘟狗', lon: 100.5, lat: 13.75, lab: 'l', fac: 'woof', lvl: 4, cash: 1200 },
-    { id: 'lk', city: '新加坡', name: '獅城貓咖', lon: 103.82, lat: 1.35, fac: 'meow', lvl: 4, cash: 1300 },
-    { id: 'nt', city: '雪梨', name: '雪梨袋鼠毛球屋', lon: 151.21, lat: -33.87, lab: 'l', fac: 'mix', lvl: 5, cash: 1500 },
-    { id: 'yl', city: '新德里', name: '德里咖哩狗', lon: 77.21, lat: 28.61, fac: 'woof', lvl: 5, cash: 1600 },
-    { id: 'hl', city: '杜拜', name: '杜拜黃金汪', lon: 55.27, lat: 25.2, fac: 'woof', lvl: 6, cash: 1900 },
-    { id: 'cy', city: '莫斯科', name: '莫斯科雪貓', lon: 37.62, lat: 55.75, fac: 'meow', lvl: 6, cash: 2000 },
-    { id: 'tn', city: '開羅', name: '金字塔貓神殿', lon: 31.24, lat: 30.04, fac: 'meow', lvl: 7, cash: 2400 },
-    { id: 'tt', city: '巴黎', name: '巴黎浪漫毛球', lon: 2.35, lat: 48.86, lab: 'r', fac: 'mix', lvl: 8, cash: 2800 },
-    { id: 'ks', city: '倫敦', name: '倫敦紳士犬俱樂部', lon: -0.13, lat: 51.51, lab: 'l', fac: 'woof', lvl: 8, cash: 3000 },
-    { id: 'kt', city: '紐約', name: '紐約喵街', lon: -74.0, lat: 40.71, lab: 'r', fac: 'meow', lvl: 9, cash: 3500 },
-    { id: 'ph', city: '里約', name: '里約森巴貓狗王', lon: -43.2, lat: -22.9, lab: 'r', fac: 'mix', lvl: 10, cash: 5000 },
+    { id: 'kl', city: '那霸', name: '琉球海風喵屋', lon: 127.68, lat: 26.21, lab: 'r', fac: 'meow', lvl: 1, cash: 180 },
+    { id: 'ts', city: '香港', name: '維港汪汪茶餐廳', lon: 114.17, lat: 22.32, lab: 'l', fac: 'woof', lvl: 1, cash: 240 },
+    { id: 'ty', city: '馬尼拉', name: '馬尼拉毛孩咖啡', lon: 120.98, lat: 14.6, lab: 'r', fac: 'mix', lvl: 2, cash: 300 },
+    { id: 'il', city: '上海', name: '外灘貓舍', lon: 121.47, lat: 31.23, lab: 'l', fac: 'meow', lvl: 2, cash: 360 },
+    { id: 'hc', city: '首爾', name: '首爾珍島犬館', lon: 126.98, lat: 37.57, lab: 'l', fac: 'woof', lvl: 3, cash: 480 },
+    { id: 'ml', city: '東京', name: '東京招財貓本舖', lon: 139.69, lat: 35.69, lab: 'r', fac: 'meow', lvl: 3, cash: 540 },
+    { id: 'tc', city: '曼谷', name: '曼谷嘟嘟狗', lon: 100.5, lat: 13.75, lab: 'l', fac: 'woof', lvl: 4, cash: 720 },
+    { id: 'lk', city: '新加坡', name: '獅城貓咖', lon: 103.82, lat: 1.35, fac: 'meow', lvl: 4, cash: 780 },
+    { id: 'nt', city: '雪梨', name: '雪梨袋鼠毛球屋', lon: 151.21, lat: -33.87, lab: 'l', fac: 'mix', lvl: 5, cash: 900 },
+    { id: 'yl', city: '新德里', name: '德里咖哩狗', lon: 77.21, lat: 28.61, fac: 'woof', lvl: 5, cash: 960 },
+    { id: 'hl', city: '杜拜', name: '杜拜黃金汪', lon: 55.27, lat: 25.2, fac: 'woof', lvl: 6, cash: 1140 },
+    { id: 'cy', city: '莫斯科', name: '莫斯科雪貓', lon: 37.62, lat: 55.75, fac: 'meow', lvl: 6, cash: 1200 },
+    { id: 'tn', city: '開羅', name: '金字塔貓神殿', lon: 31.24, lat: 30.04, fac: 'meow', lvl: 7, cash: 1440 },
+    { id: 'tt', city: '巴黎', name: '巴黎浪漫毛球', lon: 2.35, lat: 48.86, lab: 'r', fac: 'mix', lvl: 8, cash: 1680 },
+    { id: 'ks', city: '倫敦', name: '倫敦紳士犬俱樂部', lon: -0.13, lat: 51.51, lab: 'l', fac: 'woof', lvl: 8, cash: 1800 },
+    { id: 'kt', city: '紐約', name: '紐約喵街', lon: -74.0, lat: 40.71, lab: 'r', fac: 'meow', lvl: 9, cash: 2100 },
+    { id: 'ph', city: '里約', name: '里約森巴貓狗王', lon: -43.2, lat: -22.9, lab: 'r', fac: 'mix', lvl: 10, cash: 3000 },
   ];
-  G.stake = r => Math.max(50, Math.round(r.cash * 0.25));      // 每場賭注：贏了從對方存款拿，輸了付給對方
-  G.branchIncome = r => Math.round(r.cash * 0.06);             // 收購後每天分店收入
+  // 第 11 輪：存款整體 ×0.6；每場賭注＝存款 ÷ 收購場數 → Lv1~2 一場、Lv3~4 兩場…最後一家五場
+  G.winsNeed = r => (r.lvl <= 2 ? 1 : r.lvl <= 4 ? 2 : r.lvl <= 6 ? 3 : r.lvl <= 8 ? 4 : 5);
+  G.stake = r => Math.max(50, Math.ceil(r.cash / G.winsNeed(r)));   // 贏了從對方存款拿，輸了付給對方
+  G.branchIncome = r => Math.round(r.cash * 0.1);              // 收購後每天分店收入（存款降了，比例調高，日收跟以前差不多）
 })();
 
 // ================= 第 6 輪：行銷投放、貓狗改造（付費）=================
