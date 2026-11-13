@@ -135,10 +135,21 @@
     flag: { p: { r: '#ff6b6b', b: '#8a5a3a' }, m: ['brrrr', 'brrrr', 'brrr.', 'b....', 'b....', 'b....'] },
     // 屬性
     el_bone: { p: { w: '#f4efe0' }, m: ['.w...w.', 'wwwwwww', 'wwwwwww', '.w...w.'] },
-    el_phys: { p: { r: '#ff5a4f' }, m: ['r.r.r..', 'r.r.r..', '.r.r.r.', '.r.r.r.', '..r.r.r', '..r.r.r'] },
     el_heal: { p: { g: '#4fd07a' }, m: ['..gg..', '..gg..', 'gggggg', 'gggggg', '..gg..', '..gg..'] },
     el_shadow: { p: { p: '#a070ff' }, m: ['..ppp.', '.pp...', 'pp....', 'pp....', '.pp...', '..ppp.'] },
-    el_sonic: { p: { y: '#ffd34d' }, m: ['.y..y..', '..y..y.', '..y..y.', '..y..y.', '..y..y.', '.y..y..'] },
+    el_voice: { p: { y: '#ffd34d' }, m: ['.y..y..', '..y..y.', '..y..y.', '..y..y.', '..y..y.', '.y..y..'] },
+    el_claw: { p: { r: '#ff5a4f' }, m: ['r.r.r..', 'r.r.r..', '.r.r.r.', '.r.r.r.', '..r.r.r', '..r.r.r'] },
+    el_fang: { p: { o: '#ff9f43', w: '#fffaf2' }, m: ['oooooo', 'w.ww.w', 'w.ww.w', '......', '.w..w.', 'oooooo'] },
+    el_belly: { p: { p: '#ffb3c7', P: '#ff7aa8' }, m: ['.pppp.', 'pppppp', 'ppPPpp', 'ppPPpp', 'pppppp', '.pppp.'] },
+    el_roll: { p: { b: '#5ab8ff', w: '#e8f6ff' }, m: ['.bbbb.', 'bw...b', 'b..b.b', 'b.bb.b', 'b....b', '.bbbb.'] },
+    // 戰鬥狀態（小圖示）
+    st_bleed: { p: { r: '#ff4d4d' }, m: ['.r.', 'rrr', 'rrr', '.r.'] },
+    st_broken: { p: { w: '#f4efe0', k: '#6b5638' }, m: ['www', 'wkw', 'kww', 'www'] },
+    st_fear: { p: { y: '#ffd34d' }, m: ['.y.', '.y.', '...', '.y.'] },
+    st_stun: { p: { b: '#5ab8ff' }, m: ['b.b', '.b.', 'b.b'] },
+    st_mark: { p: { p: '#a070ff' }, m: ['ppp', 'p.p', 'ppp'] },
+    st_shield: { p: { p: '#ffb3c7' }, m: ['ppp', 'ppp', 'ppp', '.p.'] },
+    st_taunt: { p: { o: '#ff9f43' }, m: ['o.o', 'ooo', '.o.'] },
   };
   // 地圖上的店（屋頂顏色：紅＝對手、金＝已收購、紫＝本店）
   [['houseR', '#e85d5d'], ['houseG', '#ffc93c'], ['houseH', '#9b7ede']].forEach(([k, roof]) => {
@@ -162,6 +173,7 @@
     6: ['111', '100', '111', '101', '111'], 7: ['111', '001', '010', '010', '010'], 8: ['111', '101', '111', '101', '111'],
     9: ['111', '101', '111', '001', '111'], '+': ['000', '010', '111', '010', '000'], '-': ['000', '000', '111', '000', '000'],
     $: ['011', '110', '010', '011', '110'],
+    M: ['101', '111', '111', '101', '101'], I: ['111', '010', '010', '010', '111'], S: ['111', '100', '111', '001', '111'],
   };
   const textCache = {};
   function textSprite(str, color) {
@@ -687,8 +699,8 @@
   const BW = AW / 2, BH = AH / 2;
   const BVW = { hw: HW, hh: HW / 2, zu: HW * 1.2, ox: 158, oy: 36 };
   let bbuf = null, bbctx = null, fieldC = null;
-  // 我方在左下（y 4~6，4 是前排），對手在右上（y 0~2，2 是前排）；x＝路（0 左～2 右）
-  const cellWorld = (side, row, lane) => (side === 0 ? [lane, 4 + row] : [lane, 2 - row]);
+  // 第 5 輪：每邊 2 列 × 3 排。我方在左下（y 4＝前列、5＝後列），對手在右上（y 1＝前列、0＝後列）；x＝排（0 上～2 下）
+  const cellWorld = (side, col, row) => (side === 0 ? [row, 4 + col] : [row, 1 - col]);
   D.cellWorld = cellWorld;
   function buildField() {
     fieldC = mk(BW, BH); const c = fieldC.getContext('2d');
@@ -704,8 +716,8 @@
     cyl(c, 4.6, 1.2, 0, 0.5, 0.25, '#7bc96f', '#4a9a5a'); cyl(c, -1.6, 6.4, 0, 0.5, 0.25, '#7bc96f', '#4a9a5a');
     // 雙方九宮格框
     [[0, '#3f7fd0'], [1, '#d04545']].forEach(([side, col]) => {
-      for (let r = 0; r < 3; r++) for (let l = 0; l < 3; l++) {
-        const [x, y] = cellWorld(side, r, l);
+      for (let cl = 0; cl < 2; cl++) for (let r = 0; r < 3; r++) {
+        const [x, y] = cellWorld(side, cl, r);
         poly(c, [P(x + 0.05, y + 0.05, 0), P(x + 0.95, y + 0.05, 0), P(x + 0.95, y + 0.95, 0), P(x + 0.05, y + 0.95, 0)]);
         c.strokeStyle = col; c.lineWidth = 1.2; c.stroke();
       }
@@ -722,12 +734,12 @@
     ctx.imageSmoothingEnabled = false; ctx.globalAlpha = 1;
     ctx.drawImage(fieldC, 0, 0);
     (sc.highlight || []).forEach(h => {
-      const [x, y] = cellWorld(h.side, h.row, h.lane), [sx, sy] = P(x, y, 0);
+      const [x, y] = cellWorld(h.side, h.col, h.row), [sx, sy] = P(x, y, 0);
       ctx.globalAlpha = h.alpha || 0.45; blit(diamondSprite(h.kind || 'sel'), sx - 21, sy - 1);
     });
     ctx.globalAlpha = 1;
     const list = sc.units.map(u => {
-      const [x, y] = cellWorld(u.side, u.row, u.lane);
+      const [x, y] = cellWorld(u.side, u.col, u.row);
       let wx = x + 0.5, wy = y + 0.5;
       if (sc.actor && sc.actor.side === u.side && sc.actor.cell === u.cell) { const d = sc.actor.lunge * 0.5; wy += u.side === 0 ? -d : d; }
       return { u, wx, wy };
@@ -745,6 +757,7 @@
       const [sx, sy] = P(wx, wy, 0), y = sy - PET_UP;
       bar(sx + 2, y - 18, 14, u.hp / u.maxHp, u.side === 0 ? '#5ad17a' : '#ff6b6b');
       icon('el_' + u.el, sx - 9, y - 17);
+      Object.keys(u.st || {}).forEach((k, i) => icon('st_' + k, sx - 4 + i * 5, y - 23));
     });
     (sc.bursts || []).forEach(b => {
       const [sx, sy] = P(b.wx, b.wy, 0), r = 3 + b.k * 9;
@@ -752,7 +765,7 @@
       for (let a = 0; a < 8; a++) { const ang = a * Math.PI / 4 + b.k; ctx.fillRect(R(sx + Math.cos(ang) * r), R(sy - 12 + Math.sin(ang) * r * 0.6), 2, 2); }
     });
     (sc.fx || []).forEach(e => {
-      const [sx, sy] = P(e.wx, e.wy, 0), spr = textSprite(e.text, e.color);
+      const [sx, sy] = P(e.wx, e.wy, 0), spr = ICONS[e.text] ? iconSprite(e.text) : textSprite(e.text, e.color);
       ctx.globalAlpha = e.k > 0.7 ? (1 - e.k) / 0.3 : 1;
       blit(spr, sx - spr.width / 2, sy - 34 - e.k * 10);
       ctx.globalAlpha = 1;
@@ -776,6 +789,12 @@
       vctx.fillStyle = 'rgba(29,24,64,.88)'; vctx.fillRect(x - w / 2, y - 7 * S2, w, 14 * S2);
       vctx.strokeStyle = sc.bannerColor || '#ffd34d'; vctx.lineWidth = K; vctx.strokeRect(x - w / 2, y - 7 * S2, w, 14 * S2);
       vctx.fillStyle = sc.bannerColor || '#ffd34d'; vctx.fillText(sc.banner, x, y + K * 0.5);
+      if (sc.combo) {   // 組合技
+        vctx.font = `bold ${R(5.5 * S2)}px ${FONT}`;
+        const w2 = vctx.measureText(sc.combo).width + 12 * K, y2 = y + 13 * S2;
+        vctx.fillStyle = '#ff4f9a'; vctx.fillRect(x - w2 / 2, y2 - 5 * S2, w2, 10 * S2);
+        vctx.fillStyle = '#ffffff'; vctx.fillText(sc.combo, x, y2 + K * 0.5);
+      }
     }
   };
 

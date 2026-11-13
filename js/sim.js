@@ -131,8 +131,14 @@
   function ensureWorld() {
     S.world = S.world || { shops: {} };
     G.RIVALS.forEach(r => { if (!S.world.shops[r.id]) S.world.shops[r.id] = { cash: r.cash, owned: false, wins: 0, losses: 0 }; });
-    S.team = S.team || { form: 'arrow', slots: [null, null, null, null, null] };
-    S.pets.concat(S.cand).forEach(p => { if (!p.bt) p.bt = G.makeBattle(Math.random, 1); });
+    // 第 5 輪：舊的九宮格陣型 → 6 格；舊屬性（物理、聲波）或沒有天賦 → 重抽屬性，保留等級經驗
+    if (!S.team || !S.team.slots || S.team.slots.length !== 6) S.team = { slots: [null, null, null, null, null, null] };
+    S.pets.concat(S.cand).forEach(p => {
+      if (!p.bt || !G.ELEMENTS[p.bt.el] || !p.bt.talent || G.SKILLS[p.bt.skill] == null) {
+        const old = p.bt; p.bt = G.makeBattle(Math.random, old ? old.lvl : 1, p.species);
+        if (old) p.bt.exp = old.exp || 0;
+      }
+    });
   }
   sim.ownedCount = () => G.RIVALS.filter(r => S.world.shops[r.id].owned).length;
 

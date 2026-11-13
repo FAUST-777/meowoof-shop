@@ -116,7 +116,7 @@ window.G = window.G || {};
     return {
       name: pick(species === 'cat' ? G.CAT_NAMES : G.DOG_NAMES),
       species, coat: pick(species === 'cat' ? G.CAT_COATS : G.DOG_COATS),
-      stats, trait, wage, fatigue: 0, bt: G.makeBattle(Math.random, o.lvl || 1),
+      stats, trait, wage, fatigue: 0, bt: G.makeBattle(Math.random, o.lvl || 1, species),
       role: o.role || (stats.cash > stats.pet ? 'cashier' : 'service'),
     };
   };
@@ -140,54 +140,89 @@ window.G = window.G || {};
   };
   G.hashStr = s => { let h = 2166136261; for (const ch of s) h = Math.imul(h ^ ch.charCodeAt(0), 16777619); return h >>> 0; };
 
-  // 屬性與相剋：骨 → 物理 → 療癒 → 影子 → 聲波 → 骨（箭頭＝剋制，傷害 ×1.5；被剋 ×0.7）
+  // ---- 第 5 輪：屬性不再相剋，改成「狀態 × 組合技」----
+  // 每隻貓狗一個屬性、一個技能（屬性 + 種族決定）。療癒系＝輔助、肉肚系＝防禦、影子系＝打後排，其餘打面前最近的。
   G.ELEMENTS = {
-    bone: { name: '骨系', color: '#f4efe0', beats: 'phys', why: '硬骨頭擋得住肉搏' },
-    phys: { name: '物理系', color: '#ff5a4f', beats: 'heal', why: '直接打斷治療' },
-    heal: { name: '療癒系', color: '#4fd07a', beats: 'shadow', why: '溫暖驅散黑暗' },
-    shadow: { name: '影子系', color: '#a070ff', beats: 'sonic', why: '影子吞掉聲音' },
-    sonic: { name: '聲波系', color: '#ffd34d', beats: 'bone', why: '音波震碎骨頭' },
+    bone: { name: '骨系', color: '#f4efe0', role: '攻擊・破甲' },
+    voice: { name: '叫聲系', color: '#ffd34d', role: '範圍・驚嚇' },
+    heal: { name: '療癒系', color: '#4fd07a', role: '輔助・治療' },
+    claw: { name: '爪系', color: '#ff5a4f', role: '攻擊・流血' },
+    fang: { name: '牙系', color: '#ff9f43', role: '攻擊・撕裂' },
+    shadow: { name: '影子系', color: '#a070ff', role: '打後排・標記' },
+    belly: { name: '肉肚系', color: '#ffb3c7', role: '防禦・護盾' },
+    roll: { name: '翻滾系', color: '#5ab8ff', role: '衝撞・暈眩' },
   };
-  G.EL_ORDER = ['bone', 'phys', 'heal', 'shadow', 'sonic'];
-  G.EL_ADV = 1.5; G.EL_DIS = 0.7;
+  G.EL_ORDER = ['bone', 'voice', 'heal', 'claw', 'fang', 'shadow', 'belly', 'roll'];
   G.EL_BASE = {
-    bone: { hp: 120, atk: 16, def: 14 }, phys: { hp: 130, atk: 20, def: 8 }, heal: { hp: 105, atk: 16, def: 9 },
-    shadow: { hp: 90, atk: 24, def: 6 }, sonic: { hp: 95, atk: 18, def: 8 },
+    bone: { hp: 120, atk: 17, def: 13 }, voice: { hp: 100, atk: 16, def: 9 }, heal: { hp: 105, atk: 15, def: 9 },
+    claw: { hp: 105, atk: 19, def: 8 }, fang: { hp: 110, atk: 21, def: 8 }, shadow: { hp: 88, atk: 23, def: 6 },
+    belly: { hp: 150, atk: 12, def: 16 }, roll: { hp: 115, atk: 18, def: 11 },
   };
-  // area：single 前排一格／back 後排一格／row 前排整排（橫排）／col 一整條直排／all 全體／heal1 治療一隻／healAll 治療全體
+  // 技能 id＝屬性_種族。area：
+  //   front 面前最近一隻／row 面前那一橫排（前後兩格）／frontCol 敵方整個前列／back 後列一隻／backCol 敵方整個後列／all 全體
+  //   heal1 治療血最少／healAll 治療全體／guardSelf 自己護盾＋嘲諷／guardAlly 給血最少的隊友護盾
+  // st：命中後附加的狀態；chance：附加機率（沒寫＝必定）；hits：連擊次數
   G.SKILLS = {
-    crush: { name: '骨頭重擊', area: 'single', pow: 1.4, desc: '打最前排一格' },
-    domino: { name: '骨牌連擊', area: 'row', pow: 0.8, desc: '打最前排整排（橫排）' },
-    pounce: { name: '飛撲', area: 'single', pow: 1.5, desc: '打最前排一格' },
-    sweep: { name: '甩尾橫掃', area: 'row', pow: 0.85, desc: '打最前排整排（橫排）' },
-    ambush: { name: '影襲', area: 'back', pow: 1.35, desc: '繞到最後排打一格' },
-    pierce: { name: '暗影貫穿', area: 'col', pow: 0.9, desc: '打一整條直排' },
-    lick: { name: '舔舔治療', area: 'heal1', pow: 1.6, desc: '治療血最少的隊友（沒人受傷就輕拍一格）' },
-    purr: { name: '呼嚕光環', area: 'healAll', pow: 0.6, desc: '治療全體隊友（沒人受傷就輕拍一格）' },
-    howl: { name: '震天吼', area: 'all', pow: 0.55, desc: '打敵方全體' },
-    echo: { name: '回音穿透', area: 'col', pow: 0.85, desc: '打一整條直排' },
+    bone_cat: { name: '骨頭敲敲', area: 'front', pow: 1.3, st: 'broken', desc: '打面前最近的，附加破甲' },
+    bone_dog: { name: '啃骨猛擊', area: 'front', pow: 1.5, st: 'broken', desc: '打面前最近的，附加破甲' },
+    voice_cat: { name: '喵嗚尖叫', area: 'all', pow: 0.45, st: 'fear', desc: '打敵方全體，附加驚嚇' },
+    voice_dog: { name: '汪汪咆哮', area: 'frontCol', pow: 0.65, st: 'fear', desc: '打敵方整個前列，附加驚嚇' },
+    heal_cat: { name: '呼嚕治癒', area: 'heal1', pow: 1.8, desc: '治療血最少的隊友，並解除流血' },
+    heal_dog: { name: '舔舔光環', area: 'healAll', pow: 0.7, desc: '治療全體隊友' },
+    claw_cat: { name: '貓爪連抓', area: 'front', pow: 0.7, hits: 2, st: 'bleed', desc: '對面前最近的抓 2 下，附加流血' },
+    claw_dog: { name: '刨地爪擊', area: 'row', pow: 0.85, st: 'bleed', desc: '打面前那一橫排（前後兩格），附加流血' },
+    fang_cat: { name: '尖牙咬', area: 'front', pow: 1.5, desc: '打面前最近的；咬流血目標傷害 ×2' },
+    fang_dog: { name: '狂犬撕咬', area: 'front', pow: 1.7, desc: '打面前最近的；咬流血目標傷害 ×2' },
+    shadow_cat: { name: '影襲', area: 'back', pow: 1.3, st: 'mark', desc: '繞到後列打一隻，附加標記' },
+    shadow_dog: { name: '暗影潛伏', area: 'backCol', pow: 0.75, st: 'mark', desc: '打敵方整個後列，附加標記' },
+    belly_cat: { name: '軟肚肚', area: 'guardSelf', pow: 0.35, desc: '自己得到護盾（最大 HP 35%）並嘲諷 2 回合' },
+    belly_dog: { name: '肉墊守護', area: 'guardAlly', pow: 0.3, desc: '給血最少的隊友護盾（自己最大 HP 30%）' },
+    roll_cat: { name: '毛球翻滾', area: 'front', pow: 1.2, st: 'stun', chance: 0.4, desc: '打面前最近的，40% 暈眩' },
+    roll_dog: { name: '翻肚衝撞', area: 'row', pow: 0.9, st: 'stun', chance: 0.25, desc: '打面前那一橫排，25% 暈眩' },
   };
-  G.EL_SKILLS = { bone: ['crush', 'domino'], phys: ['pounce', 'sweep'], heal: ['lick', 'purr'], shadow: ['ambush', 'pierce'], sonic: ['howl', 'echo'] };
-  G.AREA_NAME = { single: '單格', back: '後排單格', row: '橫排', col: '直排', all: '全體', heal1: '治療單體', healAll: '治療全體' };
-
-  // 陣型：cells = [排, 路]，排 0＝前排、2＝後排；路 0~2＝左到右
-  G.FORMATIONS = {
-    arrow: { name: '鋒矢陣', cells: [[0, 1], [1, 0], [1, 2], [2, 0], [2, 2]], desc: '全隊攻擊 +15%' },
-    square: { name: '方圓陣', cells: [[0, 0], [0, 2], [1, 1], [2, 0], [2, 2]], desc: '全隊防禦 +30%' },
-    cross: { name: '十字陣', cells: [[0, 1], [1, 0], [1, 1], [1, 2], [2, 1]], desc: '全隊 HP +15%' },
-    wall: { name: '鐵壁陣', cells: [[0, 0], [0, 1], [0, 2], [2, 0], [2, 2]], desc: '前排受到傷害 -25%' },
-    crescent: { name: '偃月陣', cells: [[1, 0], [1, 2], [2, 0], [2, 1], [2, 2]], desc: '後排攻擊、治療 +25%' },
+  G.AREA_NAME = { front: '面前單體', row: '橫排', frontCol: '敵方前列', back: '後列單體', backCol: '敵方後列', all: '全體', heal1: '治療單體', healAll: '治療全體', guardSelf: '自身護盾', guardAlly: '隊友護盾' };
+  // 狀態（t＝持續幾次自己的行動）
+  G.STATUS = {
+    bleed: { name: '流血', color: '#ff4d4d', t: 3, desc: '每次行動前損失 HP' },
+    broken: { name: '破甲', color: '#f4efe0', t: 2, desc: '防禦減半' },
+    fear: { name: '驚嚇', color: '#ffd34d', t: 2, desc: '攻擊 -30%' },
+    stun: { name: '暈眩', color: '#5ab8ff', t: 1, desc: '下次行動跳過' },
+    mark: { name: '標記', color: '#a070ff', t: 3, desc: '下一次受到的傷害 +40%' },
+    shield: { name: '護盾', color: '#ffb3c7', desc: '先扣護盾；被打時反彈 25%' },
+    taunt: { name: '嘲諷', color: '#ff9f43', t: 2, desc: '敵人的單體攻擊都打牠' },
   };
-  G.ROW_NAME = ['前排', '中排', '後排']; G.LANE_NAME = ['左', '中', '右'];
+  G.BLEED_RATE = 0.35;   // 流血每次＝施加者攻擊 × 0.35
+  // 組合技：攻方屬性 × 目標狀態
+  G.COMBOS = [
+    { el: 'fang', st: 'bleed', mul: 2, name: '撕裂', desc: '牙系打流血中的目標，傷害 ×2' },
+    { el: 'roll', st: 'broken', mul: 1.8, name: '輾壓', desc: '翻滾系打破甲的目標，傷害 ×1.8' },
+    { el: 'bone', st: 'stun', mul: 1.8, name: '敲頭', desc: '骨系打暈眩的目標，傷害 ×1.8' },
+    { el: 'shadow', st: 'fear', mul: 2, name: '恐懼吞噬', desc: '影子系打驚嚇中的目標，傷害 ×2' },
+    { el: 'claw', st: 'mark', mul: 1, name: '影爪', desc: '爪系打被標記的目標，流血加倍' },
+    { el: 'voice', st: 'mark', mul: 1, name: '震懾', desc: '叫聲系打被標記的目標，直接暈眩' },
+  ];
+  // 種族天賦（每隻隨機一種）
+  G.TALENTS = {
+    nine: { sp: 'cat', name: '九命', desc: '第一次被打倒時留 1 HP' },
+    agile: { sp: 'cat', name: '輕巧', desc: '15% 閃避攻擊' },
+    hunter: { sp: 'cat', name: '獵手', desc: '打 HP 低於一半的目標，傷害 +35%' },
+    loyal: { sp: 'dog', name: '忠犬', desc: '每有一隻隊友倒下，攻擊 +20%' },
+    pack: { sp: 'dog', name: '群狗', desc: '每有一隻其他狗隊友，攻擊 +8%' },
+    tough: { sp: 'dog', name: '皮厚', desc: '受到傷害 -15%' },
+  };
+  G.SP_TALENTS = { cat: ['nine', 'agile', 'hunter'], dog: ['loyal', 'pack', 'tough'] };
+  // 戰場：每邊 2 列 × 3 排＝6 格，最多上場 5 隻。格子編號 cell＝列×3＋排（列 0＝前列靠近敵人、排 0＝上）
+  G.TEAM_MAX = 5;
+  G.COL_NAME = ['前列', '後列']; G.ROW_NAME = ['上', '中', '下'];
   G.LV_MUL = lvl => 1 + 0.12 * (lvl - 1);
   G.expNeed = lvl => 60 + lvl * 40;
   G.MAX_LV = 30;
 
-  G.makeBattle = function (rand, lvl) {
-    rand = rand || Math.random;
-    const el = G.EL_ORDER[Math.floor(rand() * 5)], b = G.EL_BASE[el];
-    const v = () => 0.85 + rand() * 0.3;
-    return { el, skill: G.EL_SKILLS[el][Math.floor(rand() * 2)], hp: Math.round(b.hp * v()), atk: Math.round(b.atk * v()), def: Math.round(b.def * v()), lvl: lvl || 1, exp: 0 };
+  G.makeBattle = function (rand, lvl, species) {
+    rand = rand || Math.random; species = species === 'dog' ? 'dog' : 'cat';
+    const el = G.EL_ORDER[Math.floor(rand() * G.EL_ORDER.length)], b = G.EL_BASE[el];
+    const v = () => 0.85 + rand() * 0.3, tl = G.SP_TALENTS[species];
+    return { el, skill: el + '_' + species, talent: tl[Math.floor(rand() * tl.length)], hp: Math.round(b.hp * v()), atk: Math.round(b.atk * v()), def: Math.round(b.def * v()), lvl: lvl || 1, exp: 0 };
   };
 
   // ---- 台灣地圖（經緯度，畫面上用程式畫）----

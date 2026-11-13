@@ -1,113 +1,211 @@
-// 戰鬥：九宮格戰棋。雙方各 5 隻，依「前排→後排、左→右」順序輪流出手，沒有速度屬性。
+// 戰鬥（第 5 輪）：左右各 6 格（2 列 × 3 排），最多上場 5 隻。
+// 出手順序與速度無關：進攻方（我方）先，雙方輪流；各自依「前列→後列、上→下」。
+// 屬性不相剋，改成狀態 × 組合技（G.COMBOS），外加種族天賦（G.TALENTS）。
 (function () {
   const G = window.G;
   const B = G.battle = {};
   const rival = id => G.RIVALS.find(r => r.id === id);
   B.rival = rival;
+  const CELLS = 6;
 
-  // 能力值（含等級成長）
   B.stats = bt => { const m = G.LV_MUL(bt.lvl); return { maxHp: Math.round(bt.hp * m), atk: Math.round(bt.atk * m), def: Math.round(bt.def * m) }; };
-  B.elemMul = (a, d) => (G.ELEMENTS[a].beats === d ? G.EL_ADV : G.ELEMENTS[d].beats === a ? G.EL_DIS : 1);
+  B.emptySlots = () => Array(CELLS).fill(null);
 
   // 對手隊伍（固定種子，每次都一樣）
   B.rivalTeam = function (r) {
-    const rand = G.rng(G.hashStr(r.id) + 99);
+    const rand = G.rng(G.hashStr(r.id) + 199);
     const pickR = a => a[Math.floor(rand() * a.length)];
-    const fk = Object.keys(G.FORMATIONS), form = fk[Math.floor(rand() * fk.length)];
     const sp = G.FACTIONS[r.fac].species;
-    // 隊伍人數：Lv1 店 3 隻、Lv2~3 店 4 隻、之後 5 隻（後排先空著）
-    const size = Math.min(5, 3 + Math.floor((r.lvl + 1) / 3));
-    const keep = G.FORMATIONS[form].cells.map((c, i) => ({ i, k: c[0] * 3 + c[1] })).sort((a, b) => a.k - b.k).slice(0, size).map(o => o.i);
-    const units = G.FORMATIONS[form].cells.map((c, i) => {
+    const size = Math.min(G.TEAM_MAX, 3 + Math.floor((r.lvl + 1) / 3));
+    const units = [];
+    for (let i = 0; i < size; i++) {
       const species = pickR(sp);
-      const u = {
+      units.push({
         name: pickR(species === 'cat' ? G.CAT_NAMES : G.DOG_NAMES), species,
         coat: pickR(species === 'cat' ? G.CAT_COATS : G.DOG_COATS), role: 'service',
-        bt: G.makeBattle(rand, r.lvl + (r.lvl >= 3 && rand() < 0.3 ? 1 : 0)),
-      };
-      return keep.includes(i) ? u : null;
-    });
-    return { form, units };
+        bt: G.makeBattle(rand, r.lvl + (r.lvl >= 3 && rand() < 0.3 ? 1 : 0), species),
+      });
+    }
+    return { slots: B.arrange(units) };
   };
 
-  // 把隊伍放進格子並套用陣型效果
-  function build(side, form, members) {
-    const F = G.FORMATIONS[form];
-    return members.map((m, i) => {
+  // 排位置：耐打的放前列，療癒／影子／叫聲放後列
+  const FRONT = { belly: 5, bone: 4, roll: 3, fang: 3, claw: 2, voice: 1, shadow: 0, heal: -1 };
+  B.arrange = function (units) {
+    const list = units.slice().sort((a, b) => FRONT[b.bt.el] - FRONT[a.bt.el] || B.stats(b.bt).def - B.stats(a.bt).def);
+    const slots = B.emptySlots();
+    const order = [1, 0, 2, 4, 3, 5];     // 先放中間
+    const nFront = Math.min(3, Math.max(list.length - 3, Math.ceil(list.length / 2)));
+    list.forEach((u, i) => {
+      const cell = i < nFront ? order[i] : order[3 + (i - nFront)];
+      slots[cell] = u;
+    });
+    return slots;
+  };
+
+  function build(side, members) {
+    const units = members.map((m, cell) => {
       if (!m) return null;
-      const [row, lane] = F.cells[i], st = B.stats(m.bt);
-      let atk = st.atk, def = st.def, maxHp = st.maxHp, healMul = 1, taken = 1;
-      if (form === 'arrow') atk *= 1.15;
-      if (form === 'square') def *= 1.3;
-      if (form === 'cross') maxHp *= 1.15;
-      if (form === 'wall' && row === 0) taken = 0.75;
-      if (form === 'crescent' && row === 2) { atk *= 1.25; healMul = 1.25; }
-      maxHp = Math.round(maxHp);
+      const st = B.stats(m.bt);
       return {
-        side, row, lane, cell: row * 3 + lane, id: m.id, name: m.name, species: m.species, coat: m.coat, role: m.role || 'service',
-        el: m.bt.el, skill: m.bt.skill, lvl: m.bt.lvl, atk: Math.round(atk), def: Math.round(def), maxHp, hp: maxHp, healMul, taken,
+        side, cell, col: Math.floor(cell / 3), row: cell % 3, id: m.id, name: m.name, species: m.species, coat: m.coat, role: m.role || 'service',
+        el: m.bt.el, skill: m.bt.skill, talent: m.bt.talent, lvl: m.bt.lvl, atk: st.atk, def: st.def, maxHp: st.maxHp, hp: st.maxHp, st: {}, nineUsed: false,
       };
     }).filter(Boolean);
+    // 群狗：每隻其他狗隊友 +8% 攻擊
+    const dogs = units.filter(u => u.species === 'dog').length;
+    units.forEach(u => { if (u.talent === 'pack') u.atk = Math.round(u.atk * (1 + 0.08 * (dogs - 1))); });
+    return units;
   }
   B.ourMembers = function () {
     const S = G.S;
     return S.team.slots.map(id => (id == null ? null : S.pets.find(p => p.id === id) || null));
   };
   B.preview = function (rid) {
-    const r = rival(rid), t = B.rivalTeam(r);
-    return { ours: build(0, G.S.team.form, B.ourMembers()), theirs: build(1, t.form, t.units), theirForm: t.form };
+    const t = B.rivalTeam(rival(rid));
+    return { ours: build(0, B.ourMembers()), theirs: build(1, t.slots) };
   };
 
-  // ---- 模擬整場（先算完，畫面再慢慢播）----
-  function pickSingle(u, foes, back) {
-    const rows = foes.map(f => f.row), row = back ? Math.max(...rows) : Math.min(...rows);
-    const c = foes.filter(f => f.row === row);
-    c.sort((a, b) => Math.abs(a.lane - u.lane) - Math.abs(b.lane - u.lane) || a.lane - b.lane);
-    return [c[0]];
+  // ---- 選目標 ----
+  // 「面前最近」：同一排優先（前列→後列），沒有就找最近的排（平手取上面）
+  function nearestRow(u, foes) {
+    const rows = [...new Set(foes.map(f => f.row))];
+    rows.sort((a, b) => Math.abs(a - u.row) - Math.abs(b - u.row) || a - b);
+    return rows[0];
   }
+  function pickFront(u, foes) {
+    const taunt = foes.filter(f => f.st.taunt);
+    if (taunt.length) return [taunt[0]];
+    const row = nearestRow(u, foes);
+    return [foes.filter(f => f.row === row).sort((a, b) => a.col - b.col)[0]];
+  }
+  function pickBack(u, foes) {
+    const back = foes.filter(f => f.col === 1);
+    if (!back.length) return pickFront(u, foes);
+    const row = nearestRow(u, back);
+    return [back.find(f => f.row === row)];
+  }
+  function pickRow(u, foes) {
+    const row = foes.some(f => f.st.taunt) ? foes.find(f => f.st.taunt).row : nearestRow(u, foes);
+    return foes.filter(f => f.row === row);
+  }
+  function pickCol(foes, col) {
+    const c = foes.filter(f => f.col === col);
+    return c.length ? c : foes.filter(f => f.col !== col);
+  }
+
+  // ---- 模擬整場（先算完，畫面再慢慢播）----
   function simulate(A, Bs, rand) {
     const sides = [A, Bs], events = [];
     const alive = s => sides[s].filter(u => u.hp > 0);
     const rnd = () => 0.9 + rand() * 0.2;
+    const snap = u => ({ side: u.side, cell: u.cell, hp: u.hp, st: JSON.parse(JSON.stringify(u.st)) });
+    const atkOf = u => {
+      let a = u.atk;
+      if (u.st.fear) a *= 0.7;
+      if (u.talent === 'loyal') a *= 1 + 0.2 * sides[u.side].filter(f => f.hp <= 0).length;
+      return a;
+    };
+    const addSt = (t, id, v) => {
+      if (id === 'bleed') t.st.bleed = { v: Math.max(v, t.st.bleed ? t.st.bleed.v : 0), t: G.STATUS.bleed.t };
+      else if (id === 'stun') t.st.stun = 1;
+      else t.st[id] = G.STATUS[id].t;
+    };
+    // 扣血（護盾、九命）；回傳實際傷害
+    function hurt(t, dmg, h) {
+      if (t.st.shield) { const a = Math.min(t.st.shield, dmg); t.st.shield -= a; dmg -= a; h.absorb = a; if (!t.st.shield) delete t.st.shield; }
+      t.hp = Math.max(0, t.hp - dmg);
+      if (t.hp === 0 && t.talent === 'nine' && !t.nineUsed) { t.nineUsed = true; t.hp = 1; h.nine = true; }
+      return dmg;
+    }
+
     function act(u) {
-      const s = u.side, foes = alive(1 - s), friends = alive(s), sk = G.SKILLS[u.skill];
-      let targets = [], heal = false, pow = sk.pow, area = sk.area;
-      const hurt = friends.filter(f => f.hp < f.maxHp * 0.9);
-      if (area === 'heal1' || area === 'healAll') {
-        if (hurt.length) { heal = true; targets = area === 'heal1' ? [hurt.sort((a, b) => a.hp / a.maxHp - b.hp / b.maxHp)[0]] : friends; }
-        else { targets = pickSingle(u, foes, false); pow = 0.7; area = 'single'; }
-      } else if (area === 'single') targets = pickSingle(u, foes, false);
-      else if (area === 'back') targets = pickSingle(u, foes, true);
-      else if (area === 'row') { const r = Math.min(...foes.map(f => f.row)); targets = foes.filter(f => f.row === r); }
-      else if (area === 'col') {
-        let lane = u.lane;
-        if (!foes.some(f => f.lane === lane)) { const cnt = [0, 1, 2].map(l => foes.filter(f => f.lane === l).length); lane = cnt.indexOf(Math.max(...cnt)); }
-        targets = foes.filter(f => f.lane === lane);
-      } else if (area === 'all') targets = foes;
-      const hits = targets.map(t => {
-        if (heal) {
-          const amt = Math.round(u.atk * pow * u.healMul * rnd()), real = Math.min(amt, t.maxHp - t.hp);
-          t.hp += real;
-          return { side: t.side, cell: t.cell, heal: real, hp: t.hp };
-        }
-        const em = B.elemMul(u.el, t.el);
-        const dmg = Math.max(1, Math.round(u.atk * pow * em * 60 / (60 + t.def) * t.taken * rnd()));
-        t.hp = Math.max(0, t.hp - dmg);
-        return { side: t.side, cell: t.cell, dmg, hp: t.hp, ko: t.hp === 0, eff: em > 1 ? 'good' : em < 1 ? 'bad' : '' };
-      });
-      events.push({ side: s, cell: u.cell, name: u.name, skill: u.skill, area, heal, hits });
+      const s = u.side, foes = alive(1 - s), friends = alive(s), sk = G.SKILLS[u.skill], ev = { kind: 'act', side: s, cell: u.cell, name: u.name, skill: u.skill, area: sk.area, hits: [] };
+      const touched = new Set([u]);
+      if (sk.area === 'heal1' || sk.area === 'healAll') {
+        ev.heal = true;
+        const hurtF = friends.filter(f => f.hp < f.maxHp || f.st.bleed);
+        const targets = sk.area === 'heal1' ? (hurtF.length ? [hurtF.sort((a, b) => a.hp / a.maxHp - b.hp / b.maxHp)[0]] : [u]) : friends;
+        targets.forEach(t => {
+          const amt = Math.round(atkOf(u) * sk.pow * rnd()), real = Math.min(amt, t.maxHp - t.hp);
+          t.hp += real; const h = { side: t.side, cell: t.cell, heal: real };
+          if (sk.area === 'heal1' && t.st.bleed) { delete t.st.bleed; h.cleanse = true; }
+          ev.hits.push(h); touched.add(t);
+        });
+      } else if (sk.area === 'guardSelf' || sk.area === 'guardAlly') {
+        ev.guard = true;
+        const t = sk.area === 'guardSelf' ? u : friends.slice().sort((a, b) => a.hp / a.maxHp - b.hp / b.maxHp)[0];
+        const amt = Math.round(u.maxHp * sk.pow);
+        t.st.shield = (t.st.shield || 0) + amt;
+        if (sk.area === 'guardSelf') t.st.taunt = G.STATUS.taunt.t + 1;   // +1：自己這回合結束會先扣一次
+        ev.hits.push({ side: t.side, cell: t.cell, shield: amt }); touched.add(t);
+      } else {
+        let targets;
+        if (sk.area === 'front') targets = pickFront(u, foes);
+        else if (sk.area === 'back') targets = pickBack(u, foes);
+        else if (sk.area === 'row') targets = pickRow(u, foes);
+        else if (sk.area === 'frontCol') targets = pickCol(foes, 0);
+        else if (sk.area === 'backCol') targets = pickCol(foes, 1);
+        else targets = foes;
+        const nHits = sk.hits || 1;
+        for (let k = 0; k < nHits; k++) targets.forEach(t => {
+          if (t.hp <= 0) return;
+          touched.add(t);
+          const h = { side: t.side, cell: t.cell };
+          if (t.talent === 'agile' && rand() < 0.15) { h.dodge = true; ev.hits.push(h); return; }
+          let mul = 1;
+          const combo = G.COMBOS.find(c => c.el === u.el && t.st[c.st]);
+          if (combo) { mul *= combo.mul; h.combo = combo.name; }
+          if (u.talent === 'hunter' && t.hp < t.maxHp / 2) mul *= 1.35;
+          if (t.st.mark) { mul *= 1.4; delete t.st.mark; }
+          if (t.talent === 'tough') mul *= 0.85;
+          const def = t.st.broken ? t.def * 0.5 : t.def;
+          const raw = Math.max(1, Math.round(atkOf(u) * sk.pow * mul * 60 / (60 + def) * rnd()));
+          h.dmg = hurt(t, raw, h);
+          // 肉肚護盾反彈
+          if (h.absorb) { const rf = Math.round(h.absorb * 0.25); if (rf > 0) { hurt(u, rf, {}); h.reflect = rf; } }
+          h.ko = t.hp === 0;
+          if (!h.ko) {
+            // 附加狀態
+            if (sk.st && (!sk.chance || rand() < sk.chance)) {
+              let v = Math.round(atkOf(u) * G.BLEED_RATE);
+              if (sk.st === 'bleed' && combo && combo.el === 'claw') v *= 2;
+              addSt(t, sk.st, v); h.st = sk.st;
+            }
+            if (combo && combo.el === 'voice') { addSt(t, 'stun'); h.st2 = 'stun'; }
+            if (combo && combo.el === 'bone') delete t.st.stun;   // 敲醒了
+          }
+          ev.hits.push(h);
+        });
+      }
+      ev.after = [...touched].map(snap);
+      events.push(ev);
+    }
+    // 自己的回合：先流血、暈眩就跳過，結束時狀態倒數
+    function turn(u) {
+      if (u.st.bleed) {
+        const h = { side: u.side, cell: u.cell };
+        h.dmg = hurt(u, u.st.bleed.v, h); h.ko = u.hp === 0;
+        if (--u.st.bleed.t <= 0) delete u.st.bleed;
+        events.push({ kind: 'bleed', side: u.side, cell: u.cell, name: u.name, hits: [h], after: [snap(u)] });
+        if (u.hp <= 0) return;
+      }
+      if (u.st.stun) { delete u.st.stun; events.push({ kind: 'skip', side: u.side, cell: u.cell, name: u.name, hits: [], after: [snap(u)] }); }
+      else act(u);
+      ['broken', 'fear', 'mark', 'taunt'].forEach(k => { if (u.st[k] && --u.st[k] <= 0) delete u.st[k]; });
     }
     const order = s => sides[s].slice().sort((a, b) => a.cell - b.cell);
     const oa = order(0), ob = order(1);
     let winner = null;
-    for (let round = 0; round < 15 && winner == null; round++) {
+    for (let round = 0; round < 20 && winner == null; round++) {
       const n = Math.max(oa.length, ob.length);
       for (let i = 0; i < n && winner == null; i++) {
         for (const list of [oa, ob]) {
           const u = list[i];
           if (!u || u.hp <= 0) continue;
-          act(u);
-          if (!alive(1 - u.side).length) { winner = u.side; break; }
+          turn(u);
+          if (!alive(0).length) { winner = 1; break; }
+          if (!alive(1).length) { winner = 0; break; }
         }
       }
     }
@@ -134,8 +232,8 @@
     if (ok !== 'ok') return { err: ok };
     const S = G.S, r = rival(rid), w = S.world.shops[rid], stake = G.stake(r);
     const t = B.rivalTeam(r);
-    const ours = build(0, S.team.form, B.ourMembers()), theirs = build(1, t.form, t.units);
-    const start = { ours: ours.map(u => Object.assign({}, u)), theirs: theirs.map(u => Object.assign({}, u)) };
+    const ours = build(0, B.ourMembers()), theirs = build(1, t.slots);
+    const start = { ours: ours.map(u => Object.assign({}, u, { st: {} })), theirs: theirs.map(u => Object.assign({}, u, { st: {} })) };
     const res = simulate(ours, theirs, Math.random);
     const win = res.winner === 0;
     let gain;
@@ -144,25 +242,19 @@
     G.sim.spendBattle(gain);
     const acquired = win && w.cash <= 0;
     if (acquired) { w.cash = 0; w.owned = true; }
-    // 經驗：出戰的貓狗都有
     const xp = Math.round(win ? 40 + r.lvl * 18 : 12 + r.lvl * 5), ups = [];
     B.ourMembers().filter(Boolean).forEach(p => {
       const b = p.bt; b.exp += xp;
       while (b.lvl < G.MAX_LV && b.exp >= G.expNeed(b.lvl)) { b.exp -= G.expNeed(b.lvl); b.lvl++; if (!ups.includes(p.name)) ups.push(p.name); }
     });
-    return { rival: r, start, theirForm: t.form, ourForm: S.team.form, events: res.events, win, gain, acquired, xp, ups, stake };
+    return { rival: r, start, events: res.events, win, gain, acquired, xp, ups, stake };
   };
 
-  // 自動配置：挑最強 5 隻，耐打的放前排、療癒和遠程放後排
+  // 自動配置：挑最強 5 隻再排位置
   B.autoTeam = function () {
     const S = G.S;
     const power = p => { const s = B.stats(p.bt); return s.maxHp * 0.25 + s.atk * 3 + s.def * 2; };
-    const best = S.pets.slice().sort((a, b) => power(b) - power(a)).slice(0, 5);
-    const front = p => ({ bone: 3, phys: 2, sonic: 1, shadow: 1, heal: 0 }[p.bt.el] + B.stats(p.bt).def / 100);
-    const cells = G.FORMATIONS[S.team.form].cells.map((c, i) => ({ i, row: c[0] })).sort((a, b) => a.row - b.row);
-    best.sort((a, b) => front(b) - front(a));
-    const slots = [null, null, null, null, null];
-    cells.forEach((c, k) => { slots[c.i] = best[k] ? best[k].id : null; });
-    S.team.slots = slots;
+    const best = S.pets.slice().sort((a, b) => power(b) - power(a)).slice(0, G.TEAM_MAX);
+    S.team.slots = B.arrange(best).map(p => (p ? p.id : null));
   };
 })();

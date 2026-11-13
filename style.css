@@ -159,6 +159,11 @@ button.big { width: 100%; padding: 12px; font-size: 16px; background: var(--main
 .rrow img { grid-row: 1 / 3; height: 18px; align-self: center; }
 .rrow span:last-child { grid-column: 2 / 4; color: var(--muted); font-size: 12px; }
 .rrow.on span:last-child { color: #eee; }
+.g6head { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; font-size: 11px; color: var(--muted); font-weight: bold; }
+.g6row { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.g6row .slot { grid-template-columns: 14px 12px 1fr; gap: 3px; }
+.skill.tal { color: #c9507a; }
+h4.sub { margin: 8px 0 2px; font-size: 13px; }
 .forms { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
 .forms button { display: flex; flex-direction: column; align-items: flex-start; padding: 5px 8px; text-align: left; }
 .forms small { font-size: 11px; opacity: .8; }

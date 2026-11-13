@@ -85,11 +85,12 @@
     return `<span class="trait ${p.trait === 'lazy' ? 'meh' : ''}">${t.name}<small>${t.desc}</small></span>`;
   }
   function battleHtml(p, withExp) {
-    const b = p.bt, s = B.stats(b), E = G.ELEMENTS[b.el], k = G.SKILLS[b.skill];
+    const b = p.bt, s = B.stats(b), E = G.ELEMENTS[b.el], k = G.SKILLS[b.skill], T = G.TALENTS[b.talent];
     const exp = withExp ? `<div class="xpbar" title="經驗 ${b.exp}/${G.expNeed(b.lvl)}"><i style="width:${Math.min(100, b.exp / G.expNeed(b.lvl) * 100)}%"></i></div>` : '';
     return `<div class="btl"><div class="btop">${ic('el_' + b.el)}<b style="color:${E.color === '#f4efe0' ? '#9a8a6a' : E.color}">${E.name}</b><span class="lv">Lv${b.lvl}</span>
       <span>HP <b>${s.maxHp}</b></span><span>攻 <b>${s.atk}</b></span><span>防 <b>${s.def}</b></span></div>${exp}
-      <div class="skill">技能「${k.name}」<small>${G.AREA_NAME[k.area]}・${k.desc}</small></div></div>`;
+      <div class="skill">技能「${k.name}」<small>${G.AREA_NAME[k.area]}・${k.desc}</small></div>
+      ${T ? `<div class="skill tal">天賦「${T.name}」<small>${T.desc}</small></div>` : ''}</div>`;
   }
 
   // ---------------- 店面分頁 ----------------
@@ -187,14 +188,14 @@
     let sel = `<section class="card"><p class="muted">點地圖上的紅色小店，查看對手資料。</p></section>`;
     if (r) {
       const w = S.world.shops[r.id], t = B.rivalTeam(r), stake = G.stake(r);
-      const els = t.units.filter(Boolean).map(u => ic('el_' + u.bt.el)).join(' ');
+      const els = t.slots.filter(Boolean).map(u => ic('el_' + u.bt.el)).join(' ');
       sel = `<section class="card rival"><h3>${ic(w.owned ? 'houseG' : 'houseR')} ${r.name}</h3>
         <div class="kv"><span>地點</span><b>${r.city}</b><span>陣營</span><b>${G.FACTIONS[r.fac].name}</b>
           <span>戰鬥員</span><b>Lv${r.lvl}</b><span>戰績</span><b>${w.wins} 勝 ${w.losses} 敗</b>
           <span>每場賭注</span><b>$${stake}</b><span>收購後日收</span><b class="good">+$${G.branchIncome(r)}</b></div>
         ${w.owned ? '<p class="good"><b>已收購！</b>每天都有分店收入。</p>' : `
         <div class="cashbar"><span>對方存款 $${w.cash} / $${r.cash}</span><div class="fbar"><i style="width:${w.cash / r.cash * 100}%;background:#ff6b6b"></i></div></div>
-        <p class="muted">敵方陣型：<b>${G.FORMATIONS[t.form].name}</b>（${G.FORMATIONS[t.form].desc}）　屬性：${els}</p>
+        <p class="muted">敵方 ${t.slots.filter(Boolean).length} 隻　屬性：${els}</p>
         <p class="muted">贏一場從對方存款拿 $${stake}，輸了付給對方 $${stake}。對方存款歸零就收購。</p>
         <button class="primary big" data-prep>出戰準備</button>`}</section>`;
     }
@@ -208,41 +209,42 @@
   }
 
   // ---------------- 戰鬥準備 ----------------
-  const elChart = () => `<div class="elchart">${G.EL_ORDER.map(k => `<span>${ic('el_' + k)}${G.ELEMENTS[k].name}</span><i>剋</i>`).join('')}<span>${ic('el_bone')}骨系</span></div>
-    <ul class="how">${G.EL_ORDER.map(k => `<li>${G.ELEMENTS[k].name} 剋 ${G.ELEMENTS[G.ELEMENTS[k].beats].name}：${G.ELEMENTS[k].why}</li>`).join('')}<li>剋制傷害 ×1.5，被剋 ×0.7。</li></ul>`;
+  // 組合技、狀態、天賦說明
+  const comboChart = () => `<ul class="how">${G.COMBOS.map(c => `<li>${ic('el_' + c.el)}<b>${c.name}</b>：${c.desc}</li>`).join('')}</ul>
+    <h4 class="sub">狀態</h4><ul class="how">${Object.keys(G.STATUS).map(k => `<li>${ic('st_' + k)}<b>${G.STATUS[k].name}</b>：${G.STATUS[k].desc}</li>`).join('')}</ul>
+    <h4 class="sub">種族天賦</h4><ul class="how">${Object.values(G.TALENTS).map(t => `<li>${ic(t.sp)}<b>${t.name}</b>：${t.desc}</li>`).join('')}</ul>`;
   function prepPanel() {
     const S = G.S, r = B.rival(UI.rival), w = S.world.shops[r.id], stake = G.stake(r), t = B.rivalTeam(r);
-    const F = G.FORMATIONS[S.team.form];
-    const forms = Object.keys(G.FORMATIONS).map(k => `<button class="${S.team.form === k ? 'on' : ''}" data-form="${k}"><b>${G.FORMATIONS[k].name}</b><small>${G.FORMATIONS[k].desc}</small></button>`).join('');
-    const order = F.cells.map((c, i) => ({ i, c })).sort((a, b) => a.c[0] * 3 + a.c[1] - (b.c[0] * 3 + b.c[1]));
-    const used = new Set(S.team.slots.filter(x => x != null));
-    const slots = order.map(({ i, c }) => {
+    const used = new Set(S.team.slots.filter(x => x != null)), full = used.size >= G.TEAM_MAX;
+    const slot = i => {
       const cur = S.team.slots[i];
       const opts = ['<option value="">（空）</option>'].concat(S.pets.map(p => {
-        const s = B.stats(p.bt);
-        return `<option value="${p.id}" ${p.id === cur ? 'selected' : ''} ${used.has(p.id) && p.id !== cur ? 'disabled' : ''}>${p.name} Lv${p.bt.lvl}・${G.ELEMENTS[p.bt.el].name}・HP${s.maxHp} 攻${s.atk} 防${s.def}</option>`;
+        const s = B.stats(p.bt), dis = (used.has(p.id) && p.id !== cur) || (full && cur == null && !used.has(p.id));
+        return `<option value="${p.id}" ${p.id === cur ? 'selected' : ''} ${dis ? 'disabled' : ''}>${p.name} Lv${p.bt.lvl}・${G.ELEMENTS[p.bt.el].name}・${G.SKILLS[p.bt.skill].name}・HP${s.maxHp} 攻${s.atk} 防${s.def}</option>`;
       })).join('');
       const p = cur != null && S.pets.find(q => q.id === cur);
-      return `<div class="slot"><span class="slab">${G.ROW_NAME[c[0]]}・${G.LANE_NAME[c[1]]}</span>${p ? ic('el_' + p.bt.el) : '<i class="emp"></i>'}<select data-slot="${i}">${opts}</select></div>`;
-    }).join('');
+      return `<div class="slot"><span class="slab">${G.ROW_NAME[i % 3]}</span>${p ? ic('el_' + p.bt.el) : '<i class="emp"></i>'}<select data-slot="${i}">${opts}</select></div>`;
+    };
+    // 我方在左邊：畫面上後列在左、前列在右（靠近敵人）
+    const grid = [0, 1, 2].map(row => `<div class="g6row">${slot(3 + row)}${slot(row)}</div>`).join('');
     const can = B.canFight(r.id);
     const why = { money: `現金不夠付賭注 $${stake}`, team: '至少要派 1 隻上場', owned: '已經收購了' }[can];
     return `<section class="card"><h3>${ic('sword')}挑戰 ${r.name}</h3>
-        <div class="kv"><span>對手</span><b>Lv${r.lvl}・${G.FORMATIONS[t.form].name}</b><span>對方存款</span><b>$${w.cash}</b>
+        <div class="kv"><span>對手</span><b>Lv${r.lvl}・${t.slots.filter(Boolean).length} 隻</b><span>對方存款</span><b>$${w.cash}</b>
           <span>賭注</span><b>$${stake}</b><span>我的現金</span><b class="${S.money < stake ? 'bad' : ''}">${money(S.money)}</b></div>
-        <p class="muted">出手順序：雙方輪流，各自從前排到後排、左到右。</p></section>
-      <section class="card"><h3>陣型</h3><div class="forms">${forms}</div></section>
-      <section class="card"><h3>出戰隊員（最多 5 隻）</h3>${slots}
+        <p class="muted">出手順序：我方先，雙方輪流；各自從前列到後列、上到下。單體攻擊打面前最近的，影子系打後列。</p></section>
+      <section class="card"><h3>出戰隊員（${used.size}/${G.TEAM_MAX}）</h3>
+        <div class="g6head"><span>後列</span><span>前列 → 敵人</span></div>${grid}
         <div class="brow"><button data-auto>自動配置</button><button data-clear>清空</button></div></section>
       <section class="card">${why ? `<p class="bad">${why}</p>` : ''}
         <button class="primary big" data-fight ${can !== 'ok' ? 'disabled' : ''}>開戰！（賭注 $${stake}）</button>
         <button class="big2" data-view="map">返回地圖</button></section>
-      <section class="card"><h3>屬性相剋</h3>${elChart()}</section>`;
+      <section class="card"><h3>組合技</h3>${comboChart()}</section>`;
   }
   function prepScene() {
     const S = G.S, pv = B.preview(UI.rival);
     const sc = { units: pv.ours.concat(pv.theirs), names: true, highlight: [] };
-    G.FORMATIONS[S.team.form].cells.forEach(([r, l], i) => sc.highlight.push({ side: 0, row: r, lane: l, kind: S.team.slots[i] == null ? 'sel' : 'blue', alpha: 0.4 }));
+    S.team.slots.forEach((id, i) => sc.highlight.push({ side: 0, col: Math.floor(i / 3), row: i % 3, kind: id == null ? 'sel' : 'blue', alpha: 0.4 }));
     return sc;
   }
 
@@ -256,17 +258,29 @@
     UI.view = 'battle'; renderPanel();
   }
   const unitAt = (side, cell) => BP.units.find(u => u.side === side && u.cell === cell);
+  const evDur = ev => (ev.kind === 'act' ? EV_DUR : 0.6);
+  const ST_NAME = k => G.STATUS[k].name;
   function applyEvent(ev) {
-    const actor = unitAt(ev.side, ev.cell), E = G.ELEMENTS[actor.el];
+    const pos = (side, cell) => { const [x, y] = D.cellWorld(side, Math.floor(cell / 3), cell % 3); return [x + 0.5, y + 0.5]; };
+    const who = `${ev.side === 0 ? '我方' : '對手'} ${ev.name}`;
+    (ev.after || []).forEach(a => { const u = unitAt(a.side, a.cell); u.hp = a.hp; u.st = a.st; });
+    if (ev.kind === 'skip') { BP.log.unshift({ side: ev.side, text: `${who} 暈眩中，跳過這回合` }); return; }
+    const color = ev.kind === 'bleed' ? '#ff4d4d' : G.ELEMENTS[unitAt(ev.side, ev.cell).el].color;
     const parts = ev.hits.map(h => {
-      const u = unitAt(h.side, h.cell);
-      u.hp = h.hp;
-      const [x, y] = D.cellWorld(h.side, Math.floor(h.cell / 3), h.cell % 3);
-      BP.fx.push({ wx: x + 0.5, wy: y + 0.5, text: ev.heal ? '+' + h.heal : '-' + h.dmg, color: ev.heal ? '#7cf0a0' : h.eff === 'good' ? '#ff9f43' : h.eff === 'bad' ? '#b9b4c9' : '#ffffff', k: 0 });
-      BP.bursts.push({ wx: x + 0.5, wy: y + 0.5, color: ev.heal ? '#7cf0a0' : E.color, k: 0 });
-      return ev.heal ? `${u.name} +${h.heal}` : `${u.name} -${h.dmg}${h.eff === 'good' ? '（效果絕佳）' : h.eff === 'bad' ? '（效果不好）' : ''}${h.ko ? '・倒下' : ''}`;
+      const u = unitAt(h.side, h.cell), [wx, wy] = pos(h.side, h.cell);
+      let text, col = '#ffffff', line;
+      if (h.dodge) { text = 'MISS'; col = '#b9b4c9'; line = `${u.name} 閃開了`; }
+      else if (h.heal != null) { text = '+' + h.heal; col = '#7cf0a0'; line = `${u.name} +${h.heal}${h.cleanse ? '（止血）' : ''}`; }
+      else if (h.shield != null) { text = 'st_shield'; line = `${u.name} 護盾 ${h.shield}${ev.area === 'guardSelf' ? '・嘲諷' : ''}`; }
+      else {
+        text = '-' + h.dmg; col = h.combo ? '#ff4f9a' : ev.kind === 'bleed' ? '#ff4d4d' : '#ffffff';
+        line = `${u.name} -${h.dmg}${h.absorb ? `（盾擋 ${h.absorb}）` : ''}${h.combo ? `【${h.combo}】` : ''}${h.st ? `・${ST_NAME(h.st)}` : ''}${h.st2 ? `・${ST_NAME(h.st2)}` : ''}${h.reflect ? `・反彈 ${h.reflect}` : ''}${h.nine ? '・九命撐住！' : ''}${h.ko ? '・倒下' : ''}`;
+      }
+      BP.fx.push({ wx, wy, text, color: col, k: 0 });
+      BP.bursts.push({ wx, wy, color: h.heal != null ? '#7cf0a0' : color, k: 0 });
+      return line;
     });
-    BP.log.unshift({ side: ev.side, text: `${ev.side === 0 ? '我方' : '對手'} ${ev.name}「${G.SKILLS[ev.skill].name}」→ ${parts.join('、')}` });
+    BP.log.unshift({ side: ev.side, text: ev.kind === 'bleed' ? `${who} 流血 → ${parts.join('')}` : `${who}「${G.SKILLS[ev.skill].name}」→ ${parts.join('、')}` });
   }
   function finishBattle() {
     BP.done = true;
@@ -281,8 +295,8 @@
     BP.bursts.forEach(b => { b.k += d / 0.4; }); BP.bursts = BP.bursts.filter(b => b.k < 1);
     const ev = BP.res.events[BP.i];
     if (!ev) { finishBattle(); return; }
-    if (BP.applied < BP.i && BP.t >= HIT_AT) { applyEvent(ev); BP.applied = BP.i; updBattleLog(); }
-    if (BP.t >= EV_DUR) { BP.i++; BP.t = 0; }
+    if (BP.applied < BP.i && BP.t >= (ev.kind === 'act' ? HIT_AT : 0.15)) { applyEvent(ev); BP.applied = BP.i; updBattleLog(); }
+    if (BP.t >= evDur(ev)) { BP.i++; BP.t = 0; }
   }
   function skipBattle() {
     if (!BP || BP.done) return;
@@ -293,14 +307,21 @@
     const sc = { units: BP.units, fx: BP.fx, bursts: BP.bursts };
     const ev = !BP.done && BP.res.events[BP.i];
     if (ev) {
-      const t = BP.t, lunge = t < 0.25 ? t / 0.25 : t < 0.55 ? 1 : Math.max(0, 1 - (t - 0.55) / 0.3);
-      const actor = unitAt(ev.side, ev.cell);
-      sc.actor = { side: ev.side, cell: ev.cell, lunge };
-      sc.highlight = ev.hits.map(h => ({ side: h.side, row: Math.floor(h.cell / 3), lane: h.cell % 3, kind: ev.heal ? 'ok' : 'bad', alpha: 0.55 }));
-      sc.highlight.push({ side: ev.side, row: Math.floor(ev.cell / 3), lane: ev.cell % 3, kind: 'sel', alpha: 0.5 });
-      if (!ev.heal && t > HIT_AT && t < 0.75) sc.flash = new Set(ev.hits.map(h => h.side + ':' + h.cell));
-      sc.banner = `${ev.side === 0 ? '我方' : '對手'} ${ev.name}：${G.SKILLS[ev.skill].name}（${G.AREA_NAME[ev.area]}）`;
-      sc.bannerColor = G.ELEMENTS[actor.el].color;
+      const t = BP.t, actor = unitAt(ev.side, ev.cell), cc = c => ({ col: Math.floor(c / 3), row: c % 3 });
+      sc.highlight = [Object.assign({ side: ev.side, kind: 'sel', alpha: 0.5 }, cc(ev.cell))];
+      if (ev.kind === 'act') {
+        const lunge = ev.heal || ev.guard ? 0 : t < 0.25 ? t / 0.25 : t < 0.55 ? 1 : Math.max(0, 1 - (t - 0.55) / 0.3);
+        sc.actor = { side: ev.side, cell: ev.cell, lunge };
+        ev.hits.forEach(h => sc.highlight.push(Object.assign({ side: h.side, kind: ev.heal || ev.guard ? 'ok' : 'bad', alpha: 0.55 }, cc(h.cell))));
+        if (!ev.heal && !ev.guard && t > HIT_AT && t < 0.75) sc.flash = new Set(ev.hits.filter(h => !h.dodge).map(h => h.side + ':' + h.cell));
+        sc.banner = `${ev.side === 0 ? '我方' : '對手'} ${ev.name}：${G.SKILLS[ev.skill].name}（${G.AREA_NAME[ev.area]}）`;
+        sc.bannerColor = G.ELEMENTS[actor.el].color;
+        const combo = t > HIT_AT && ev.hits.find(h => h.combo);
+        if (combo) sc.combo = `組合技・${combo.combo}！`;
+      } else if (ev.kind === 'bleed') {
+        if (t > 0.15 && t < 0.45) sc.flash = new Set([ev.side + ':' + ev.cell]);
+        sc.banner = `${ev.name} 流血中`; sc.bannerColor = '#ff4d4d';
+      } else { sc.banner = `${ev.name} 暈眩中…`; sc.bannerColor = '#5ab8ff'; }
     } else if (BP.done) { sc.banner = BP.res.win ? '勝利！' : '落敗……'; sc.bannerColor = BP.res.win ? '#ffd34d' : '#ff8a8a'; }
     return sc;
   }
@@ -318,7 +339,7 @@
         <div class="brow"><button data-view="map">回地圖</button>${w.owned ? '' : '<button class="primary" data-prep>再戰一次</button>'}</div></section>`;
     }
     return `<section class="card"><h3>${ic('sword')}我方 vs ${r.name}</h3>
-        <p class="muted">賭注 $${R.stake}・我方 ${G.FORMATIONS[R.ourForm].name} vs 對手 ${G.FORMATIONS[R.theirForm].name}</p>
+        <p class="muted">賭注 $${R.stake}・我方 ${R.start.ours.length} 隻 vs 對手 ${R.start.theirs.length} 隻</p>
         <div class="brow">${sp2}<button data-bskip ${BP.done ? 'disabled' : ''}>跳過</button></div></section>
       ${result}<section class="card"><h3>戰鬥紀錄</h3><ul class="blog" id="blog"></ul></section>`;
   }
@@ -396,9 +417,8 @@
     // 地圖／戰鬥
     if (d.rival) { UI.rival = d.rival; renderPanel(); return; }
     if ('prep' in d) { if (!G.S.team.slots.some(x => x != null)) B.autoTeam(); UI.view = 'prep'; BP = null; renderPanel(); return; }
-    if (d.form) { G.S.team.form = d.form; renderPanel(); save(); return; }
     if ('auto' in d) { B.autoTeam(); renderPanel(); save(); return; }
-    if ('clear' in d) { G.S.team.slots = [null, null, null, null, null]; renderPanel(); return; }
+    if ('clear' in d) { G.S.team.slots = B.emptySlots(); renderPanel(); return; }
     if ('fight' in d) { startBattle(); return; }
     if (d.bspeed) { BP.speed = +d.bspeed; renderPanel(); return; }
     if ('bskip' in d) { skipBattle(); return; }
@@ -407,7 +427,9 @@
     const s = e.target;
     if (s.dataset.slot != null) {
       const i = +s.dataset.slot, id = s.value === '' ? null : +s.value;
-      G.S.team.slots = G.S.team.slots.map((x, k) => (k === i ? id : x === id ? null : x));
+      const cur = G.S.team.slots, cnt = cur.filter(x => x != null && x !== id).length;
+      if (id != null && cur[i] == null && cnt >= G.TEAM_MAX) { toast(`最多上場 ${G.TEAM_MAX} 隻`); renderPanel(); return; }
+      G.S.team.slots = cur.map((x, k) => (k === i ? id : x === id ? null : x));
       renderPanel(); save();
     }
   }
