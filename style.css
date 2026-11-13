@@ -32,6 +32,8 @@ button.sm { padding: 2px 8px; font-size: 12px; }
 main { flex: 1; display: flex; min-height: 0; }
 #stage { flex: 1; min-width: 0; position: relative; display: flex; align-items: center; justify-content: center; padding: 4px; background: #2a2145; }
 #board { position: relative; flex: none; }
+.cgtog { display: none; }
+#stage.battle .cgtog, #stage.info .cgtog { display: none !important; }
 #cv { display: block; touch-action: manipulation; image-rendering: pixelated; }
 #toast { position: fixed; z-index: 5; left: 50%; top: 60px; transform: translateX(-50%); background: #2a2040; color: #fff; padding: 6px 14px; border: 2px solid #fff; box-shadow: 3px 3px 0 #000; pointer-events: none; white-space: nowrap; }
 
@@ -151,6 +153,8 @@ button.big { width: 100%; padding: 12px; font-size: 16px; background: var(--main
   #stage { flex: none; padding: 0; display: block; }
   #boardScroll { overflow-x: auto; }
   #board { margin: 0 auto; }
+  .cgtog { display: block; width: calc(100% - 12px); margin: 6px 6px 0; font-size: 13px; padding: 5px; }
+  #stage:not(.cgopen) .cgrid { display: none; }
   .cgrid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; padding: 6px; }
   .cgrid .corner { position: static; width: auto; font-size: 12px; padding: 6px 8px; border-width: 2px; box-shadow: 2px 2px 0 #000; }
   #panel { width: auto; border-left: none; border-top: 3px solid var(--line); }

@@ -128,6 +128,13 @@
       <p class="muted">招牌會掛上「<b id="ownerPrev">店長</b> 的吸貓擼狗店」</p>
       <div class="brow"><button class="primary" data-ownerok>開張！</button></div>`);
   }
+  // 手機：四格經營數據可收合（預設收起，讓店面大一點）
+  function applyCg() {
+    const open = !!G.settings.cgOpen;
+    $('#stage').classList.toggle('cgopen', open);
+    $('[data-cgtog]').textContent = open ? '收起經營數據 ▲' : '展開經營數據（金流／成本／營運／店況）▼';
+    fitStage();
+  }
   function setBrand() { const t = G.shopTitle(G.S); $('.brand').textContent = t; document.title = t; }
   function hud() {
     const S = G.S; if (!S) return;
@@ -604,6 +611,7 @@
       const nm = (($('#ownerName') || {}).value || '').trim().slice(0, G.OWNER_MAX) || '店長';
       UI.noSave = false; G.sim.newGame(d.faction, nm); setBrand(); closeModal(); UI.speed = 1; UI.view = 'shop'; UI.tab = 'shop'; UI.sel = null; UI.rival = null; BP = null; setTool(null); renderPanel(); save(); return; }
     if (d.view) { setView(d.view); return; }
+    if ('cgtog' in d) { G.settings.cgOpen = !G.settings.cgOpen; saveSettings(); applyCg(); return; }
     if ('settings' in d) { showSettings(); return; }
     if ('closemodal' in d) { closeModal(); return; }
     if ('ownerok' in d) { G.S.owner = (($('#ownerName') || {}).value || '').trim().slice(0, G.OWNER_MAX) || '店長'; setBrand(); closeModal(); save(); return; }
@@ -781,7 +789,7 @@
     });
     $('[data-settings]').innerHTML = `${ic('gear')} 設定`;
     $('#hCoin').src = D.iconURL('coin', 2); $('#hStar').src = D.iconURL('star', 2);
-    fitStage();
+    applyCg();
     if (loadSave()) { renderPanel(); setBrand(); if (!G.S.owner) askOwner(); }   // 舊存檔沒有店主名字：補問一次
     else showStart();
     if (G.BGM) G.BGM.init();
