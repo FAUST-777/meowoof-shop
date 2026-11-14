@@ -376,3 +376,18 @@ table.fin small { color: var(--muted); margin-left: 2px; }
 @media (max-width: 820px) { .decocard .ch { min-height: 34px; padding: 4px 9px; font-size: 13px; } }
 /* 第 19 輪：裝潢價格標在每列標題下 */
 .decocard .drow > span small { display: block; color: #b8860b; font-weight: normal; font-size: 11px; }
+/* 第 20 輪：手機建造分頁——店面懸浮在上方；觸控擺家具先預覽再確定 */
+#placebar { position: absolute; left: 50%; bottom: 6px; transform: translateX(-50%); z-index: 4; display: flex; align-items: center; gap: 6px; max-width: calc(100% - 12px); background: rgba(42, 32, 64, .92); color: #fff; border: 2px solid #fff; box-shadow: 3px 3px 0 #000; padding: 4px 6px; font-size: 13px; }
+#placebar[hidden] { display: none; }
+#placebar span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#placebar button { flex: none; padding: 4px 10px; min-height: 32px; font-size: 13px; font-weight: bold; }
+#placebar button:not(.primary) { color: var(--ink); }
+@media (max-width: 820px) {
+  #stage.float { position: sticky; top: 0; z-index: 6; box-shadow: 0 3px 0 var(--line), 0 6px 10px rgba(0, 0, 0, .35); }
+  #stage.float .cgtog, #stage.float .cgrid { display: none !important; }
+  #stage.float + #panel .tabs { top: var(--stH, 0px); }
+  #stage.float + #panel #tabBody * { scroll-margin-top: calc(var(--stH, 0px) + 44px); }   /* 捲到某個按鈕時不要被懸浮店面擋住 */
+  #placebar { position: static; transform: none; max-width: none; flex-wrap: wrap; margin: 0; border-width: 2px 0 0; box-shadow: none; padding: 5px 6px; }   /* 手機：放在店面下方，不擋到前排格子 */
+  #placebar span { flex: 1 0 100%; white-space: normal; font-size: 12px; line-height: 1.3; }
+  #placebar button { flex: 1; }
+}

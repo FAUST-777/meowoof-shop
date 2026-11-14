@@ -243,8 +243,8 @@
       <div class="bgrid">${btns}</div>
       <div class="brow"><button class="${UI.tool === 'remove' ? 'on' : ''}" data-tool="remove">拆除（退一半錢）</button>
       <button data-tool="">取消</button></div></section>
-      <section class="card decocard"><h3>店面裝潢 <span class="cost">顏色 $5・其他 $10</span></h3>
-      ${bm ? `<p class="muted">點一下就換（扣錢），店面直接看效果。點目前已選的不會扣錢。</p>${deco}<div class="brow"><button data-deco="reset:">恢復預設 $${G.DECO_RESET}</button></div>` : '<p class="muted">進入「建構模式」才能改地板、牆壁、窗框、走廊和玻璃柵欄。</p>'}</section>`;
+      <section class="card decocard"><h3>店面裝潢 <span class="cost">$1～5</span></h3>
+      ${bm ? `<p class="muted">點一下就換（扣錢），${touchUI() ? '上面懸浮的店面' : '店面'}直接看效果。點目前已選的不會扣錢。</p>${deco}<div class="brow"><button data-deco="reset:">恢復預設 $${G.DECO_RESET}</button></div>` : '<p class="muted">進入「建構模式」才能改地板、牆壁、窗框、走廊和玻璃柵欄。</p>'}</section>`;
   }
   function staffTab() {
     const S = G.S;
@@ -636,6 +636,9 @@
     if (info) { const h = modWorkHtml(); if ($('#infoBoard').innerHTML !== h) $('#infoBoard').innerHTML = h; }
     $('#stage').classList.toggle('battle', UI.view === 'prep' || UI.view === 'battle' || UI.view === 'map');   // 地圖也收起四角（世界地圖邊角有陸地）
     $('#stage').classList.toggle('mapv', UI.view === 'map');
+    const fl = UI.view === 'shop' && UI.tab === 'build';   // 第 20 輪：手機建造分頁——店面懸浮在上方，改裝潢、擺家具都看得到
+    if ($('#stage').classList.contains('float') !== fl) { $('#stage').classList.toggle('float', fl); fitStage(); }
+    placebar();
     if ((UI.view === 'map') !== layoutMap) { layoutMap = UI.view === 'map'; fitStage(); }   // 世界地圖用不同的縮放（撐滿）
     dynUpdate();
     if (UI.view === 'battle') updBattleLog();
@@ -643,14 +646,64 @@
   function dynUpdate() {
     corners();
     if (UI.view !== 'shop') return;
+    if (UI.pend && UI.tool) { pend(UI.pend.x, UI.pend.y); placebar(); }   // 預覽格子上有人走過、錢變了：即時更新能不能放
     if (UI.tab === 'shop') updShop();
     if (UI.tab === 'staff') updStaff();
   }
   function setTool(t) {
     UI.tool = t || null;
     D.showGrid = !!UI.tool;
-    if (!UI.tool) D.hover = null;
+    UI.pend = null; D.hover = null;
+    if (UI.tool && UI.tool !== 'remove' && touchUI() && G.S) { const c = freeTile(UI.tool); if (c) pend(c.x, c.y); }
     if (UI.view === 'shop' && UI.tab === 'build') renderPanel();
+    placebar();
+  }
+  // 第 20 輪：手機（觸控）擺家具改成「先預覽、再確定」——點格子先看家具擺上去的樣子和位置，按「放這裡」或再點同一格才真的買
+  function touchUI() { return window.innerWidth <= 820 || (window.matchMedia && matchMedia('(pointer: coarse)').matches); }
+  function freeTile(tool) {
+    const cx = (G.COLS - 1) / 2, cy = (G.ROWS - 1) / 2, cells = [];
+    for (let y = 0; y < G.ROWS; y++) for (let x = 0; x < G.COLS; x++) cells.push({ x, y, d: Math.hypot(x - cx, y - cy) });
+    cells.sort((a, b) => a.d - b.d);
+    return cells.find(c => G.sim.canPlace(tool, c.x, c.y) === 'ok') || null;
+  }
+  function pend(x, y) {
+    UI.pend = { x, y };
+    const ok = UI.tool === 'remove' ? !!G.sim.furnAt(x, y) : G.sim.canPlace(UI.tool, x, y) === 'ok';
+    D.hover = { x, y, type: UI.tool, ok, pin: true };
+  }
+  function placebar() {
+    const el = $('#placebar'); if (!el) return;
+    const show = !!(UI.tool && touchUI() && UI.view === 'shop' && G.S);
+    el.hidden = !show;
+    if (!show) { setStH(); return; }
+    let msg, btn = '';
+    if (UI.tool === 'remove') {
+      const f = UI.pend && G.sim.furnAt(UI.pend.x, UI.pend.y);
+      msg = f ? `拆掉${G.FURN[f.type].name}？退 $${Math.floor(G.furnCost(f.type, f.st) / 2)}` : '點店裡要拆的家具';
+      if (f) btn = '<button class="primary" data-pbok>拆掉</button>';
+    } else {
+      const tt = G.sim.toolOf(UI.tool), nm = G.FURN[tt.type].name + (tt.st ? `（${G.FURN_STYLES[tt.st].short}）` : ''), c = G.furnCost(tt.type, tt.st);
+      const r = UI.pend ? G.sim.canPlace(UI.tool, UI.pend.x, UI.pend.y) : null;
+      msg = !UI.pend ? `${nm}：點店裡的格子預覽` : r === 'ok' ? `${nm} $${c}：點別格可以換位置` : `${nm}：${MSG[r] || r}`;
+      if (UI.pend && r === 'ok') btn = `<button class="primary" data-pbok>放這裡 $${c}</button>`;
+    }
+    const h = `<span>${msg}</span>${btn}<button data-tool="">完成</button>`;
+    if (el.dataset.h !== h) { el.dataset.h = h; el.innerHTML = h; }   // 內容沒變就不重畫，手指按到一半按鈕不會被換掉
+    setStH();
+  }
+  function commitPend() {
+    if (!UI.tool || !UI.pend) return;
+    const { x, y } = UI.pend;
+    if (UI.tool === 'remove') {
+      const r = G.sim.remove(x, y);
+      if (r === 'ok') { toast('拆掉了'); save(); } else if (r !== 'none') toast(MSG[r] || r);
+      pend(x, y);
+    } else {
+      const r = G.sim.place(UI.tool, x, y);
+      if (r === 'ok') { save(); const tt = G.sim.toolOf(UI.tool); toast(`${G.FURN[tt.type].name}放好了 -$${G.furnCost(tt.type, tt.st)}`); UI.pend = null; D.hover = null; const c = freeTile(UI.tool); if (c) pend(c.x, c.y); }
+      else { toast(MSG[r] || r); pend(x, y); }
+    }
+    placebar();
   }
   function setView(v) {
     if (UI.view === 'battle' && BP && !BP.done) skipBattle();
@@ -693,6 +746,7 @@
     if (d.deco) { const [k, v] = d.deco.split(':'); const r = G.sim.setDeco(k, v); if (r === 'ok') { save(); toast(k === 'reset' ? `恢復預設 -$${G.DECO_RESET}` : `${G.DECO[k].name}換好了 -$${G.DECO[k].cost}`); } else if (r !== 'same') toast(r === 'build' ? '要先進入建構模式' : MSG[r] || r); renderPanel(); return; }
     if (d.buildmode != null) { G.sim.setBuild(!G.S.build); renderPanel(); save(); return; }
     if (d.tool != null) { setTool(UI.tool === d.tool ? null : d.tool); return; }
+    if (d.pbok != null) { commitPend(); return; }
     if (d.role) { G.sim.setRole(+d.id, d.role); renderPanel(); save(); return; }
     if (d.fire) {
       const id = +d.fire;
@@ -793,6 +847,12 @@
     if (UI.view === 'mkt') return;
     if (UI.view !== 'shop') return;
     const t = tileOf(e);
+    if (UI.tool && touchUI()) {
+      if (t.x < 0 || t.y < 0 || t.x >= G.COLS || t.y >= G.ROWS) return;
+      if (UI.pend && UI.pend.x === t.x && UI.pend.y === t.y) commitPend();   // 同一格再點一次＝確定（不能放會跳原因）
+      else { pend(t.x, t.y); placebar(); }
+      return;
+    }
     if (UI.tool === 'remove') {
       const r = G.sim.remove(t.x, t.y);
       if (r === 'ok') { toast('拆掉了'); save(); } else if (r !== 'none') toast(MSG[r] || r);
@@ -810,6 +870,7 @@
   }
   function onCanvasMove(e) {
     if (UI.view !== 'shop' || !UI.tool || !G.S) return;
+    if (e.pointerType === 'touch' || (UI.pend && touchUI())) return;   // 觸控：預覽停在點的那格
     const t = tileOf(e);
     const ok = UI.tool === 'remove' ? !!G.sim.furnAt(t.x, t.y) : G.sim.canPlace(UI.tool, t.x, t.y) === 'ok';
     D.hover = { x: t.x, y: t.y, type: UI.tool, ok };
@@ -827,6 +888,12 @@
     bd.style.width = r.cssW + 'px'; bd.style.height = r.cssH + 'px';
     bd.style.setProperty('--u', r.unit + 'px');
     if (mobile) { const sc = $('#boardScroll'); sc.scrollLeft = (sc.scrollWidth - sc.clientWidth) / 2; }
+    setStH();
+  }
+  let stH = -1;
+  function setStH() {   // 手機懸浮店面的高度：分頁列黏在它下面
+    const st = $('#stage'), h = st.classList.contains('mobile') && st.classList.contains('float') ? st.offsetHeight : 0;
+    if (h !== stH) { stH = h; document.documentElement.style.setProperty('--stH', h + 'px'); }
   }
 
   // ---------------- 主迴圈 ----------------
@@ -865,7 +932,7 @@
     D.init(cv);
     cv.addEventListener('click', onCanvasClick); // 用 click：手機滑動畫面時不會誤觸
     cv.addEventListener('pointermove', onCanvasMove);
-    cv.addEventListener('pointerleave', () => { if (UI.tool) D.hover = null; });
+    cv.addEventListener('pointerleave', e => { if (UI.tool && !UI.pend && e.pointerType !== 'touch') D.hover = null; });   // 觸控：手指離開不清掉預覽
     window.addEventListener('resize', fitStage);
     document.addEventListener('keydown', e => {
       if (['SELECT', 'TEXTAREA', 'INPUT'].includes(e.target.tagName) && e.target.id !== 'rename') return;

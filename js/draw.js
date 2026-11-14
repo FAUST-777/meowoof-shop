@@ -849,7 +849,7 @@
     // 深度排序：x+y 越大越前面
     const list = [];
     S.furn.forEach(f => list.push({ k: f.x + f.y, d: () => { const [x, y] = P(f.x, f.y, 0); blit(furnSprite(f.type, false, f.st), x - FAX, y - FAY); } }));
-    if (hv && hv.ok && hv.type && hv.type !== 'remove') { const ht = G.sim.toolOf(hv.type); list.push({ k: hv.x + hv.y, d: () => { ctx.globalAlpha = 0.6; const [x, y] = P(hv.x, hv.y, 0); blit(furnSprite(ht.type, false, ht.st), x - FAX, y - FAY); ctx.globalAlpha = 1; } }); }
+    if (hv && (hv.ok || hv.pin) && hv.type && hv.type !== 'remove') { const ht = G.sim.toolOf(hv.type); list.push({ k: hv.x + hv.y + 0.01, d: () => { ctx.globalAlpha = hv.ok ? (hv.pin ? 0.75 : 0.6) : 0.3; const [x, y] = P(hv.x, hv.y, 0); blit(furnSprite(ht.type, false, ht.st), x - FAX, y - FAY); ctx.globalAlpha = 1; } }); }
     for (let i = 0; i < G.COLS; i++) if (i !== G.DOOR.x) list.push({ k: i + G.ROWS - 0.45, d: () => { const [x, y] = P(i, G.ROWS, 0); blit(glassSprite('y'), x - 24, y - 26); } });
     for (let i = 0; i < G.ROWS; i++) list.push({ k: G.COLS + i - 0.45, d: () => { const [x, y] = P(G.COLS, i, 0); blit(glassSprite('x'), x - 24, y - 26); } });
     const crowd = !S.build;   // 建構模式：不畫貓狗客人
