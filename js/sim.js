@@ -648,6 +648,20 @@
     ['hp', 'atk', 'def'].forEach(k => { b[k] = Math.max(1, Math.round(b[k] / o[k] * n[k])); });
     b.el = el; b.skill = el + '_' + p.species; return 'ok';
   };
+  // 第 14 輪：改變種族（貓↔狗）：技能換成新種族版本、天賦換對應的、樣式換新種族第一款，其他都保留
+  sim.changeSpecies = function (id, to) {
+    const p = petById(id); if (!p) return 'none';
+    if (to !== 'cat' && to !== 'dog') return 'none';
+    if (p.species === to) return 'same';
+    if (!G.FACTIONS[S.faction].species.includes(to)) return 'faction';
+    if (!modPay(G.MOD.species(p.bt.lvl))) return 'money';
+    const sel = G.coatSel(p.species, p.coat);
+    p.species = to;
+    p.coat = G.makeCoat(to, { cid: sel.cid, pat: sel.pat, st: G.PET_STYLES[to][0].id });
+    p.bt.skill = p.bt.el + '_' + to;
+    p.bt.talent = G.TALENT_SWAP[p.bt.talent] || G.SP_TALENTS[to][0];
+    return 'ok';
+  };
   // 第 13 輪：買經營特性（null＝無特性）；薪水依新特性重算
   sim.wageOf = (stats, trait) => {
     const sum = stats.pet + stats.cash + stats.stam + stats.rec;

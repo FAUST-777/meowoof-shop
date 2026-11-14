@@ -216,6 +216,8 @@ window.G = window.G || {};
     tough: { sp: 'dog', name: '皮厚', desc: '受到傷害 -15%' },
   };
   G.SP_TALENTS = { cat: ['nine', 'agile', 'hunter'], dog: ['loyal', 'pack', 'tough'] };
+  // 第 14 輪：改變種族時天賦換成對應的（減傷↔減傷、打殘血↔打滿血、閃避↔加攻）
+  G.TALENT_SWAP = { nine: 'tough', tough: 'nine', hunter: 'pack', pack: 'hunter', agile: 'loyal', loyal: 'agile' };
   // 第 8 輪：貓狗改造畫面的「組合建議」（els＝建議的 5 隻屬性）
   G.TEAM_TIPS = [
     { name: '流血撕裂隊', els: ['claw', 'fang', 'fang', 'belly', 'heal'], how: '爪系放「前列上」最先出手上流血，牙系接著咬 → 撕裂 ×2。肉肚系擋前排，療癒系躲後列補血。' },
@@ -366,6 +368,7 @@ window.G = window.G || {};
     talent: lvl => 150 + lvl * 20,               // 換天賦
     trait: 200,                                  // 第 13 輪：換經營特性（選「無特性」也算一次）
     element: lvl => 250 + lvl * 30,              // 換屬性（技能跟著換）
+    species: lvl => 400 + lvl * 40,              // 第 14 輪：改變種族（貓↔狗）
     train: n => 80 + n * 60,                     // 第 n+1 次訓練同一項
     TRAIN_MAX: 10,                               // 每項最多訓練幾次
     TRAIN_GAIN: { hp: 10, atk: 2, def: 2 },      // 每次訓練加多少（不吃等級加成）

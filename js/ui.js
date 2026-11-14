@@ -360,15 +360,17 @@
         <p class="muted">可選投放 3／5／10 天，價格依天數等比。不同廣告效果會疊加，同一檔再買＝延長天數。客人變多要記得多擺摸摸台、多請貓狗，不然排不到會生氣。打烊時扣對手存款，存款越少，越少場就能收購。</p></section>${cards}`;
   }
   const modPetObj = () => G.S.pets.find(p => p.id === UI.modPet);
-  function modPanel() {
+  // 第 14 輪：改造的操作區搬到主畫面（比較大）；說明看板搬到側欄
+  function modWorkHtml() {
     const S = G.S;
-    if (!S.pets.length) return '<section class="card"><p class="muted">店裡沒有員工，先去「招募」。</p></section>';
+    if (!S.pets.length) return '<section class="card"><p class="muted">店裡沒有員工，先去「店面 → 招募」。</p></section>';
     if (!modPetObj()) UI.modPet = S.pets[0].id;
     const p = modPetObj(), b = p.bt, st = B.stats(b), M = G.MOD;
     if (!UI.look || UI.look.pid !== p.id) UI.look = Object.assign({ pid: p.id }, G.coatSel(p.species, p.coat));
     const L = UI.look;
     const picker = S.pets.map(q => `<button class="mpet ${q.id === p.id ? 'on' : ''}" data-modpet="${q.id}"><img class="pxi" src="${D.petIcon(q)}" alt=""><span>${q.name}</span></button>`).join('');
     const preview = D.petIcon({ species: p.species, role: p.role, coat: G.makeCoat(p.species, L) });
+    const changed = JSON.stringify(G.makeCoat(p.species, L)) !== JSON.stringify(G.makeCoat(p.species, G.coatSel(p.species, p.coat)));
     const choice = (key, list, label) => `<div class="chs"><span>${label}</span><div>${list.map(o => `<button class="ch ${L[key] === o.id ? 'on' : ''}" data-look="${key}:${o.id}">${o.b ? `<i style="background:${o.b}"></i>` : ''}${o.name}</button>`).join('')}</div></div>`;
     const els = G.EL_ORDER.map(e => {
       const E = G.ELEMENTS[e], k = G.SKILLS[e + '_' + p.species];
@@ -381,22 +383,31 @@
       return `<div class="trow"><b>${G.TRAIN_NAME[k]}</b><span>+${M.TRAIN_GAIN[k]}／次</span><span class="dots">${'■'.repeat(n)}<i>${'■'.repeat(M.TRAIN_MAX - n)}</i></span>
         <button class="sm primary" data-train="${k}" ${max ? 'disabled' : ''}>${max ? '已滿' : '$' + G.sim.trainCost(p, k)}</button></div>`;
     }).join('');
-    return `<section class="card"><h3>選一隻貓狗</h3><div class="mpets">${picker}</div></section>
-      <section class="card pcard"><div class="phead"><img class="pxi" src="${D.petIcon(p)}" alt=""><div><b>${p.name}</b> <span class="chip">${sp(p.species)}</span></div></div>
-        ${battleHtml(p, true)}</section>
-      <section class="card"><h3>${ic('paw')}改名 <span class="cost">$${M.rename}</span></h3>
-        <div class="prow"><input id="rename" maxlength="${M.NAME_MAX}" value="${p.name}" placeholder="最多 ${M.NAME_MAX} 字"><button class="primary" data-rename>改名</button></div></section>
-      <section class="card"><h3>${ic('brush')}外觀 <span class="cost">$${M.look}</span></h3>
-        <div class="lookbox"><img class="pxi" src="${preview}" alt=""><div>${choice('st', G.PET_STYLES[p.species], '樣式')}${choice('cid', G.COAT_COLORS, '顏色')}${choice('pat', G.PATTERNS, '花紋')}</div></div>
-        <div class="brow"><button data-lookreset>還原</button><button class="primary" data-restyle>確認換裝 $${M.look}</button></div></section>
-      <section class="card"><h3>${ic('el_' + b.el)}屬性技能 <span class="cost">$${M.element(b.lvl)}</span></h3>
-        <p class="muted">換屬性＝技能跟著換。HP／攻／防依新屬性重算，保留原本資質；等級、經驗、訓練不變。</p><div class="opts">${els}</div></section>
-      <section class="card"><h3>${ic(p.species)}種族天賦 <span class="cost">$${M.talent(b.lvl)}</span></h3><div class="opts">${tals}</div></section>
-      <section class="card"><h3>${ic('shop')}經營特性 <span class="cost">$${M.trait}</span></h3>
-        <p class="muted">店裡上班用的特性（走路、結帳、摸摸…）。也可以買「無特性」拿掉；薪水會依新特性重算。</p>
-        <div class="opts">${[null].concat(Object.keys(G.TRAITS)).map(t => { const on = (p.trait || null) === t; return `<button class="opt ${on ? 'on' : ''}" data-trait="${t || ''}" ${on ? 'disabled' : ''}><b>${t ? G.TRAITS[t].name : '無特性'}</b><small>${t ? G.TRAITS[t].desc : '拿掉目前的特性'}</small></button>`; }).join('')}</div></section>
-      <section class="card"><h3>${ic('dumbbell')}訓練 <span class="muted">每項最多 ${M.TRAIN_MAX} 次，越練越貴</span></h3>
-        <div class="kv"><span>目前</span><b>HP ${st.maxHp}・攻 ${st.atk}・防 ${st.def}</b></div>${trains}</section>`;
+    const to = p.species === 'cat' ? 'dog' : 'cat', spOk = G.FACTIONS[S.faction].species.includes(to);
+    const spCard = `<section class="card"><h3>${ic(to)}改變種族 <span class="cost">$${M.species(b.lvl)}</span></h3>
+        <p class="muted">${sp(p.species)} → ${sp(to)}。屬性、等級、經驗、訓練、能力值、名字、顏色花紋都保留；技能換成${sp(to)}的版本，天賦換成對應的${to === 'dog' ? '狗' : '貓'}天賦，樣式換成${to === 'dog' ? '狗' : '貓'}的樣式。</p>
+        ${spOk ? `<button class="primary wide" data-species="${to}">變成${sp(to)}</button>` : `<p class="bad">「${G.FACTIONS[S.faction].name}」只能有${sp(p.species)}，不能轉換種族（毛球同盟才可以）。</p>`}</section>`;
+    return `<div class="mw">
+      <section class="card mwpick"><h3>選一隻貓狗 <span class="muted">共 ${S.pets.length} 隻</span></h3><div class="mpets">${picker}</div></section>
+      <div class="mwgrid"><div class="mwcol">
+        <section class="card pcard mwhero"><div class="phead"><img class="pxi" src="${D.petIcon(p)}" alt=""><div><b>${p.name}</b> <span class="chip">${sp(p.species)}</span> ${traitHtml(p)}</div></div>
+          ${battleHtml(p, true)}
+          <div class="prow rename"><input id="rename" maxlength="${M.NAME_MAX}" value="${p.name}" placeholder="最多 ${M.NAME_MAX} 字"><button class="primary" data-rename>改名 $${M.rename}</button></div></section>
+        <section class="card mwlook"><h3>${ic('brush')}外觀 <span class="cost">$${M.look}</span></h3>
+          <div class="lookbox"><div class="lookprev"><img class="pxi" src="${preview}" alt=""><small>${changed ? '換裝後的樣子' : '目前的樣子'}</small></div>
+            <div class="lookopts">${choice('st', G.PET_STYLES[p.species], '樣式')}${choice('cid', G.COAT_COLORS, '顏色')}${choice('pat', G.PATTERNS, '花紋')}</div></div>
+          <div class="brow"><button data-lookreset ${changed ? '' : 'disabled'}>還原</button><button class="primary" data-restyle ${changed ? '' : 'disabled'}>確認換裝 $${M.look}</button></div></section>
+        ${spCard}
+      </div><div class="mwcol">
+        <section class="card"><h3>${ic('el_' + b.el)}屬性技能 <span class="cost">$${M.element(b.lvl)}</span></h3>
+          <p class="muted">換屬性＝技能跟著換。HP／攻／防依新屬性重算，保留原本資質；等級、經驗、訓練不變。</p><div class="opts">${els}</div></section>
+        <section class="card"><h3>${ic(p.species)}種族天賦 <span class="cost">$${M.talent(b.lvl)}</span></h3><div class="opts">${tals}</div></section>
+        <section class="card"><h3>${ic('shop')}經營特性 <span class="cost">$${M.trait}</span></h3>
+          <p class="muted">店裡上班用的特性（走路、結帳、摸摸…）。也可以買「無特性」拿掉；薪水會依新特性重算。</p>
+          <div class="opts">${[null].concat(Object.keys(G.TRAITS)).map(t => { const on = (p.trait || null) === t; return `<button class="opt ${on ? 'on' : ''}" data-trait="${t || ''}" ${on ? 'disabled' : ''}><b>${t ? G.TRAITS[t].name : '無特性'}</b><small>${t ? G.TRAITS[t].desc : '拿掉目前的特性'}</small></button>`; }).join('')}</div></section>
+        <section class="card"><h3>${ic('dumbbell')}訓練 <span class="muted">每項最多 ${M.TRAIN_MAX} 次，越練越貴</span></h3>
+          <div class="kv"><span>目前</span><b>HP ${st.maxHp}・攻 ${st.atk}・防 ${st.def}</b></div>${trains}</section>
+      </div></div></div>`;
   }
 
   // ---------------- 貓狗改造：主畫面的屬性／技能／組合看板（第 8 輪）----------------
@@ -419,7 +430,7 @@
       </div>`;
     }).join('');
     const tips = G.TEAM_TIPS.map(t => `<div class="tip"><h4>${t.name}</h4><div class="els">${t.els.map(elName).join('<i>＋</i>')}</div><p>${t.how}</p></div>`).join('');
-    return `<div class="ib">
+    return `<div class="ib ibside"><p class="ibhead">戰鬥說明：屬性、技能、組合技、狀態、天賦。換屬性前可以先看這裡。</p>
       <section><h3>${ic('star')}組合建議</h3><div class="tips">${tips}</div><ul class="hints">${G.TEAM_HINTS.map(h => `<li>${h}</li>`).join('')}</ul></section>
       <section><h3>${ic('sword')}屬性特性與技能攻擊範圍</h3><p class="note">技能＝屬性 × 種族（貓、狗各一招）。單體攻擊打「面前最近」的敵人；影子系打後列。</p><div class="ecards">${cards}</div></section>
       <section class="two"><div><h3>組合技</h3><ul class="hints">${G.COMBOS.map(c => `<li>${ic('el_' + c.el)}<b>${c.name}</b>：${c.desc}</li>`).join('')}</ul></div>
@@ -602,16 +613,16 @@
     if (shop) html = { shop: shopTab, build: buildTab, staff: staffTab, hire: hireTab, fin: finTab }[UI.tab]();
     else if (UI.view === 'map') html = mapPanel();
     else if (UI.view === 'mkt') html = mktPanel();
-    else if (UI.view === 'mod') html = modPanel();
+    else if (UI.view === 'mod') html = infoBoardHtml();
     else if (UI.view === 'prep') html = prepPanel();
     else html = battlePanel();
     $('#tabBody').innerHTML = html;
-    // 貓狗改造：主畫面不顯示店面，改顯示屬性／技能／組合看板
+    // 貓狗改造：主畫面不顯示店面，改放改造操作（第 14 輪：原本的說明看板搬到側欄）
     const info = UI.view === 'mod';
     $('#infoBoard').hidden = !info; $('#boardScroll').hidden = info;
     $('#stage').classList.toggle('info', info);
     $('#stage').classList.toggle('mkt', UI.view === 'mkt');   // 手機：行銷投放不顯示店面，廣告卡片直接在最上面
-    if (info) { const h = infoBoardHtml(); if ($('#infoBoard').innerHTML !== h) $('#infoBoard').innerHTML = h; }
+    if (info) { const h = modWorkHtml(); if ($('#infoBoard').innerHTML !== h) $('#infoBoard').innerHTML = h; }
     $('#stage').classList.toggle('battle', UI.view === 'prep' || UI.view === 'battle' || UI.view === 'map');   // 地圖也收起四角（世界地圖邊角有陸地）
     dynUpdate();
     if (UI.view === 'battle') updBattleLog();
@@ -640,7 +651,7 @@
     occupied: '那格已經有東西了', door: '門口不能放', agent: '有人站在那格，等一下再放', block: '這樣會把走道堵死',
     money: '錢不夠', out: '要放在店裡', busy: '有人正在用，等一下再拆', full: `員工最多 ${G.MAX_STAFF} 隻`,
     team: '至少要派 1 隻上場', owned: '已經收購了',
-    target: '先選一家還沒收購的對手', name: '名字不能空白', same: '跟現在一樣，不用花錢', max: '這項已經練滿了',
+    target: '先選一家還沒收購的對手', faction: '這個陣營不能轉換種族', name: '名字不能空白', same: '跟現在一樣，不用花錢', max: '這項已經練滿了',
   };
   const modDone = (r, msg) => { if (r === 'ok') { toast(msg); save(); } else toast(MSG[r] || r); renderPanel(); };
   function onClick(e) {
@@ -731,6 +742,18 @@
         <div class="brow"><button data-closemodal>取消</button><button class="primary" ${isEl ? `data-elok="${d.el}"` : `data-talok="${d.tal}"`} ${G.S.money < cost ? 'disabled' : ''}>確定花 $${cost} 更改</button></div>`);
       return;
     }
+    if (d.species) {
+      const p = modPetObj(), cost = G.MOD.species(p.bt.lvl), to = d.species, nt = G.TALENT_SWAP[p.bt.talent];
+      modal(`<h2>確定改變種族？</h2><p>${p.name}：${sp(p.species)} → <b>${sp(to)}</b></p>
+        <ul class="how"><li>技能「${G.SKILLS[p.bt.skill].name}」→「${G.SKILLS[p.bt.el + '_' + to].name}」（${G.SKILLS[p.bt.el + '_' + to].desc}）</li>
+          <li>天賦「${G.TALENTS[p.bt.talent].name}」→「${G.TALENTS[nt].name}」（${G.TALENTS[nt].desc}）</li>
+          <li>樣式換成「${G.PET_STYLES[to][0].name}」，顏色花紋保留（之後可以再換外觀）</li>
+          <li>屬性、等級、經驗、訓練、能力值、名字、經營特性都不變</li></ul>
+        <div class="kv"><span>花費</span><b class="bad">$${cost}</b><span>目前現金</span><b class="${G.S.money < cost ? 'bad' : ''}">${money(G.S.money)}</b></div>
+        <div class="brow"><button data-closemodal>取消</button><button class="primary" data-speciesok="${to}" ${G.S.money < cost ? 'disabled' : ''}>確定花 $${cost} 轉換</button></div>`);
+      return;
+    }
+    if (d.speciesok) { closeModal(); UI.look = null; modDone(G.sim.changeSpecies(UI.modPet, d.speciesok), `變成${sp(d.speciesok)}了！`); return; }
     if (d.elok) { closeModal(); modDone(G.sim.changeElement(UI.modPet, d.elok), `改成${G.ELEMENTS[d.elok].name}！`); return; }
     if (d.talok) { closeModal(); modDone(G.sim.changeTalent(UI.modPet, d.talok), `天賦改成「${G.TALENTS[d.talok].name}」！`); return; }
     if (d.train) { modDone(G.sim.train(UI.modPet, d.train), `${G.TRAIN_NAME[d.train]} 訓練完成！`); return; }
