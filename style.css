@@ -358,3 +358,6 @@ table.fin small { color: var(--muted); margin-left: 2px; }
   .mw .opts { grid-template-columns: 1fr 1fr; }
 }
 @media (max-width: 820px) { #stage.info.folded > #infoBoard { display: block !important; } #stage.info.folded { padding: 8px; } }
+/* 第 16 輪：收購戰鬥（地圖／準備／戰鬥）空白邊改成太空銀河底圖；世界地圖加外框光暈 */
+#stage.battle { background: #0b0820 var(--space) center / cover no-repeat; image-rendering: pixelated; }
+#stage.mapv #cv { box-shadow: 0 0 0 3px #8e7cc8, 0 0 28px 6px rgba(120, 150, 255, .35); }

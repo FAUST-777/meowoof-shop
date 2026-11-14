@@ -528,12 +528,50 @@
     buf = mk(AW, AH); bctx = buf.getContext('2d'); ctx = bctx;
   };
   // 依可用空間決定整數放大倍率（以實體像素計，確保每個像素一樣大）
-  D.layout = function (w, h, mobile, zoom) {
+  // 第 16 輪：太空銀河底圖（程式產生，給收購戰鬥畫面的空白邊當背景）
+  let spaceURL = null;
+  D.spaceBg = function () {
+    if (spaceURL) return spaceURL;
+    const w = 400, h = 225, c = mk(w, h), x = c.getContext('2d'), rand = G.rng(2026);
+    const g = x.createLinearGradient(0, 0, 0, h); g.addColorStop(0, '#0b0820'); g.addColorStop(0.5, '#171037'); g.addColorStop(1, '#0c0a24');
+    x.fillStyle = g; x.fillRect(0, 0, w, h);
+    const band = t => [t * w, h * 0.85 - t * h * 0.7];   // 銀河帶：左下 → 右上
+    const cols = ['rgba(140,90,220,', 'rgba(80,120,230,', 'rgba(230,110,190,', 'rgba(90,200,220,'];
+    for (let i = 0; i < 46; i++) {
+      const [bx, by] = band(rand()), ox = (rand() - 0.5) * 60, oy = (rand() - 0.5) * 50, r = 18 + rand() * 46;
+      const rg = x.createRadialGradient(bx + ox, by + oy, 0, bx + ox, by + oy, r), col = cols[Math.floor(rand() * cols.length)];
+      rg.addColorStop(0, col + (0.10 + rand() * 0.12) + ')'); rg.addColorStop(1, col + '0)');
+      x.fillStyle = rg; x.fillRect(bx + ox - r, by + oy - r, r * 2, r * 2);
+    }
+    for (let i = 0; i < 900; i++) {   // 銀河帶裡密密的小星
+      const [bx, by] = band(rand()), d = (rand() + rand() + rand() - 1.5) * 34;
+      x.fillStyle = `rgba(255,255,255,${0.25 + rand() * 0.5})`; x.fillRect(R(bx + d * 0.6), R(by + d), 1, 1);
+    }
+    for (let i = 0; i < 260; i++) {   // 散星
+      const v = rand(); x.fillStyle = v > 0.9 ? '#ffe9a8' : v > 0.8 ? '#a8d4ff' : `rgba(255,255,255,${0.35 + rand() * 0.6})`;
+      x.fillRect(R(rand() * w), R(rand() * h), 1, 1);
+    }
+    for (let i = 0; i < 14; i++) {   // 十字亮星
+      const sx = R(rand() * w), sy = R(rand() * h); x.fillStyle = '#ffffff';
+      x.fillRect(sx, sy - 1, 1, 3); x.fillRect(sx - 1, sy, 3, 1);
+      if (i % 3 === 0) { x.fillStyle = 'rgba(255,255,255,.55)'; x.fillRect(sx, sy - 2, 1, 1); x.fillRect(sx, sy + 2, 1, 1); x.fillRect(sx - 2, sy, 1, 1); x.fillRect(sx + 2, sy, 1, 1); }
+    }
+    // 遠方的小行星（右下）與小月亮（左上）
+    const planet = (px, py, r, a, b) => { const pg = x.createRadialGradient(px - r * 0.4, py - r * 0.4, 1, px, py, r); pg.addColorStop(0, a); pg.addColorStop(1, b); x.fillStyle = pg; x.beginPath(); x.arc(px, py, r, 0, Math.PI * 2); x.fill(); };
+    planet(352, 182, 13, '#f3a6c8', '#6b3a8a');
+    x.strokeStyle = 'rgba(255,220,170,.75)'; x.lineWidth = 1.5; x.beginPath(); x.ellipse(352, 182, 22, 5, -0.35, 0, Math.PI * 2); x.stroke();
+    planet(352, 182, 13, 'rgba(0,0,0,0)', 'rgba(0,0,0,0)');
+    planet(46, 34, 6, '#cfe8ff', '#4a6aa8');
+    spaceURL = pixelize(c, { k: 24 }).toDataURL();
+    return spaceURL;
+  };
+  // fill：桌機世界地圖不取整數倍，直接撐滿（第 16 輪：拉大視窗不會留一大圈空白）
+  D.layout = function (w, h, mobile, zoom, fill) {
     const dpr = Math.min(3, window.devicePixelRatio || 1);
     const fit = Math.min(w / AW, mobile ? Infinity : h / AH) * dpr;
-    K = mobile ? Math.max(2, R(fit)) + (zoom || 0) : Math.max(1, Math.floor(fit));   // zoom：手機放大級數（每級 +1 倍像素）
-    cv.width = AW * K; cv.height = AH * K;
-    const cssW = AW * K / dpr, cssH = AH * K / dpr;
+    K = mobile ? Math.max(2, R(fit)) + (zoom || 0) : fill ? Math.max(1, fit) : Math.max(1, Math.floor(fit));   // zoom：手機放大級數（每級 +1 倍像素）
+    cv.width = R(AW * K); cv.height = R(AH * K);
+    const cssW = cv.width / dpr, cssH = cv.height / dpr;
     cv.style.width = cssW + 'px'; cv.style.height = cssH + 'px';
     vctx = cv.getContext('2d');
     return { cssW, cssH, unit: K / dpr };
@@ -687,7 +725,9 @@
   // ================= 世界地圖（第 8 輪）=================
   // 等距圓柱投影：經度 -80～156、緯度 75～-71，每度 2 像素
   // 第 13 輪：加了美洲西岸、夏威夷 → 地圖改成經度 -172～178 全幅（橫向 1.35、縱向 1.85 px／度）
-  const mapXY = (lon, lat) => [R((lon + 172) * 1.35), R((80 - lat) * 1.85)];
+  // 第 16 輪：往下畫到南極點（南極大陸要放關卡）→ 縱向改 1.72 px／度（緯度 80～-90）
+  const mapXY = (lon, lat) => [R((lon + 172) * 1.35), R((80 - lat) * 1.72)];
+  D.mapXY = mapXY;
   let mapC = null;
   function buildMap() {
     mapC = mk(AW, AH); const c = mapC.getContext('2d');
@@ -716,7 +756,15 @@
     [[-60, -5, 16, 10], [20, 0, 10, 8], [110, 0, 12, 6]].forEach(([lo, la, rx, ry]) => blob(lo, la, rx, ry, '#4fae5e'));
     c.restore();
     G.WORLD.sea.forEach(pts => { shape(pts); c.fillStyle = SEA; c.fill(); });
-    c.fillStyle = '#e8f1f2'; c.fillRect(0, mapXY(0, -66)[1], AW, AH);
+    // 南極大陸：冰原＋冰棚＋山脈＋冰縫
+    G.WORLD.ice.forEach(pts => { shape(pts); c.lineWidth = 3; c.strokeStyle = '#a9d3ea'; c.stroke(); c.fillStyle = '#eef6f9'; c.fill(); });
+    c.save(); G.WORLD.ice.forEach(pts => { shape(pts); }); c.clip();
+    [[-170, -84, 26, 5], [-45, -83, 16, 4], [70, -76, 10, 3]].forEach(([lo, la, rx, ry]) => { const [x, y] = mapXY(lo, la); ell(c, x, y, rx, ry); c.fillStyle = '#d7ebf4'; c.fill(); });   // 冰棚（羅斯、威德爾、艾默里）
+    c.fillStyle = '#b8cfdc';
+    for (let lo = -175; lo <= 175; lo += 3) { const la = -82 + Math.sin(lo / 23) * 2.5; const [x, y] = mapXY(lo, la); if (lo > 150 || lo < -150 || (lo > 0 && lo < 60)) { c.fillRect(x, y, 2, 1); c.fillRect(x + 1, y - 1, 1, 1); } }   // 橫貫南極山脈
+    const rr = G.rng(11); c.fillStyle = '#c8dfeb';
+    for (let i = 0; i < 70; i++) { const [x, y] = mapXY(-178 + rr() * 356, -70 - rr() * 18); c.fillRect(x, y, 2 + R(rr() * 3), 1); }   // 冰縫
+    c.restore();
     pixelize(mapC, { k: 16 });
   }
   D.renderMap = function (now, selId) {
@@ -745,6 +793,7 @@
       else if (r.lab === 'r') labels.push({ x: x + 7, y: y - 7, text, color, align: 'left' });
       else labels.push({ x, y: y + 7, text, color });
     });
+    { const [ax, ay] = mapXY(0, -81); labels.push({ x: ax, y: ay - 3, text: '南極大陸', color: '#bfe6ff' }); }
     vctx.setTransform(1, 0, 0, 1, 0, 0); vctx.imageSmoothingEnabled = false;
     vctx.drawImage(buf, 0, 0, AW * K, AH * K);
     vctx.font = `bold ${R(5.2 * K)}px ${FONT}`; vctx.textAlign = 'center'; vctx.textBaseline = 'top';

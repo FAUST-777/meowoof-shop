@@ -8,6 +8,7 @@
   G.settings = { bgmOn: true, bgmVol: 50 };
   try { Object.assign(G.settings, JSON.parse(localStorage.getItem(SET_KEY) || '{}')); } catch (e) { /* 略 */ }
   const saveSettings = () => { try { localStorage.setItem(SET_KEY, JSON.stringify(G.settings)); } catch (e) { /* 略 */ } if (G.BGM) G.BGM.update(); };
+  let layoutMap = false;
   let modalOpen = false, fireArm = null, resetArm = false, toastT = null, BP = null;
   const ic = (name, s) => `<img class="pxi" src="${D.iconURL(name, s || 2)}" alt="">`;
   const money = v => (v < 0 ? '-$' : '$') + Math.abs(v);
@@ -624,6 +625,8 @@
     $('#stage').classList.toggle('mkt', UI.view === 'mkt');   // 手機：行銷投放不顯示店面，廣告卡片直接在最上面
     if (info) { const h = modWorkHtml(); if ($('#infoBoard').innerHTML !== h) $('#infoBoard').innerHTML = h; }
     $('#stage').classList.toggle('battle', UI.view === 'prep' || UI.view === 'battle' || UI.view === 'map');   // 地圖也收起四角（世界地圖邊角有陸地）
+    $('#stage').classList.toggle('mapv', UI.view === 'map');
+    if ((UI.view === 'map') !== layoutMap) { layoutMap = UI.view === 'map'; fitStage(); }   // 世界地圖用不同的縮放（撐滿）
     dynUpdate();
     if (UI.view === 'battle') updBattleLog();
   }
@@ -806,7 +809,8 @@
     // 手機：四角數據搬到畫面下方；桌機：放回畫面四角
     const home = mobile ? $('#cgrid') : $('#board');
     ['cTL', 'cTR', 'cBL', 'cBR'].forEach(id => { const el = $('#' + id); if (el.parentNode !== home) home.appendChild(el); });
-    const r = D.layout(st.clientWidth - 8, st.clientHeight - 8, mobile, mobile ? G.settings.zoomLv || 0 : 0);
+    const fill = UI.view === 'map' && !mobile;   // 第 16 輪：桌機世界地圖撐滿
+    const r = D.layout(st.clientWidth - (fill ? 16 : 8), st.clientHeight - (fill ? 16 : 8), mobile, mobile ? G.settings.zoomLv || 0 : 0, fill);
     const bd = $('#board');
     bd.style.width = r.cssW + 'px'; bd.style.height = r.cssH + 'px';
     bd.style.setProperty('--u', r.unit + 'px');
@@ -835,6 +839,7 @@
   }
 
   function init() {
+    $('#stage').style.setProperty('--space', `url(${D.spaceBg()})`);
     document.addEventListener('click', onClick);
     document.addEventListener('change', onChange);
     document.addEventListener('input', e => {
