@@ -16,7 +16,7 @@
 
   // 對手隊伍（固定種子，每次都一樣）
   B.rivalTeam = function (r) {
-    const rand = G.rng(G.hashStr(r.id) + 199);
+    const rand = G.rng(G.hashStr(r.seed || r.id) + 199);   // 第 18 輪：可以指定 seed 挑隊伍強度
     const pickR = a => a[Math.floor(rand() * a.length)];
     const sp = G.FACTIONS[r.fac].species;
     const size = Math.min(G.TEAM_MAX, 3 + Math.floor((r.lvl + 1) / 3)), boost = G.rivalBoost(r);

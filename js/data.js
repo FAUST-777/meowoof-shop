@@ -361,6 +361,12 @@ window.G = window.G || {};
     { id: 'van', city: '溫哥華', name: '楓葉雪橇犬', lon: -123.12, lat: 49.28, lab: 'l', fac: 'mix', lvl: 16, cash: 5300 },
     { id: 'hnl', city: '檀香山', name: '威基基衝浪貓', lon: -157.86, lat: 21.31, lab: 'r', fac: 'meow', lvl: 17, cash: 5800 },
     { id: 'vegas', city: '拉斯維加斯', name: '賭城貓狗大財團', lon: -115.14, lat: 36.17, lab: 'r', fac: 'mix', lvl: 18, cash: 6600 },
+    // 第 18 輪：再加 5 關（非洲、西伯利亞、南美）
+    { id: 'mdg', seed: 'mdg3', city: '馬達加斯加', name: '狐猴森林喵舍', lon: 47.51, lat: -18.88, lab: 'r', fac: 'meow', lvl: 19, cash: 7400 },
+    { id: 'kili', seed: 'kili16', city: '吉力馬札羅山', name: '雪頂獵豹犬舍', lon: 37.35, lat: -3.07, lab: 'r', fac: 'woof', lvl: 20, cash: 8200 },
+    { id: 'baikal', seed: 'baikal10', city: '貝加爾湖', name: '冰湖海豹雪橇屋', lon: 108.0, lat: 53.5, lab: 'r', fac: 'mix', lvl: 21, cash: 9100 },
+    { id: 'col', seed: 'col5', city: '哥倫比亞', name: '咖啡山脈貓狗莊園', lon: -74.07, lat: 4.71, lab: 'l', fac: 'mix', lvl: 22, cash: 10000 },
+    { id: 'amz', seed: 'amz79', city: '亞馬遜河域', name: '雨林美洲豹部落', lon: -60.02, lat: -3.12, lab: 'r', fac: 'mix', lvl: 23, cash: 11000 },
   ];
   // 第 13 輪：後面的對手能力值略微升級（第 11 家起每家 +4% HP／攻／防，最後一家 +32%）
   G.rivalBoost = r => 1 + Math.max(0, r.lvl - 10) * 0.04;
