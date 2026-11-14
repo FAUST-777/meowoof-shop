@@ -321,7 +321,6 @@ table.fin small { color: var(--muted); margin-left: 2px; }
 .trow { display: grid; grid-template-columns: 40px 56px 1fr auto; align-items: center; gap: 6px; margin-top: 6px; font-size: 13px; }
 .trow span:nth-child(2) { color: var(--muted); font-size: 12px; }
 .brand { cursor: pointer; }
-a.donate.ecpay { background: #00a651; margin-left: 6px; }
 /* 第 14 輪：建構模式 */
 .buildmode button { width: 100%; margin-top: 6px; }
 .buildmode.on { border-color: #ffd36b; box-shadow: 0 0 0 2px #ffd36b inset; }
