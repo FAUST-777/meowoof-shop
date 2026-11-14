@@ -197,10 +197,33 @@
   }
 
   // ---------------- 房間（整張快取）----------------
+  // 第 17 輪：店面裝潢（地板／牆壁／窗框／走廊可換）。牆面、地面用「平面座標」畫（矩陣把 (u,v) 投到等角畫面）
+  const wallM = onX => (onX ? [V.hw, V.hh, 0, -V.zu, V.ox, V.oy] : [-V.hw, V.hh, 0, -V.zu, V.ox, V.oy]);   // 牆：u＝沿牆、v＝高度
+  const floorM = () => [V.hw, V.hh, -V.hw, V.hh, V.ox, V.oy];                                            // 地：u＝x、v＝y
+  function inPlane(m, fn) { ctx.save(); ctx.transform(...m); try { fn(); } finally { ctx.restore(); } }
+  const WIN_FRAME = { cross: '#ffffff', grid: '#ffffff', arch: '#f4e6c8', round: '#b8bcc6', wide: '#2e2e36' };
+  function winShape(c, st, a, b, z0, z1, t) {   // 平面座標；t＝往外擴（畫外框用）
+    const cx = (a + b) / 2;
+    if (st === 'arch') {
+      const rx = (b - a) / 2 + t, ry = 0.32 + t * 0.8;
+      c.moveTo(a - t, z0 - t); c.lineTo(b + t, z0 - t); c.lineTo(b + t, z1 - 0.32); c.ellipse(cx, z1 - 0.32, rx, ry, 0, 0, Math.PI, false); c.closePath();
+    } else if (st === 'round') {
+      const n = Math.max(2, R((b - a) / 0.95)), cy = (z0 + z1) / 2;
+      for (let k = 0; k < n; k++) { const x = a + (b - a) * (k + 0.5) / n; c.moveTo(x + 0.36 + t, cy); c.ellipse(x, cy, 0.36 + t, 0.31 + t, 0, 0, Math.PI * 2); }
+    } else c.rect(a - t, z0 - t, b - a + 2 * t, z1 - z0 + 2 * t);
+  }
   function wallWin(onX, a, b, z0, z1, deco) {
-    const pts = onX ? [P(a, 0, z0), P(b, 0, z0), P(b, 0, z1), P(a, 0, z1)] : [P(0, a, z0), P(0, b, z0), P(0, b, z1), P(0, a, z1)];
+    const st = G.S.deco.win;
     ctx.save();
-    poly(ctx, pts); ctx.fillStyle = '#1d1840'; ctx.fill(); ctx.clip();
+    inPlane(wallM(onX), () => { ctx.beginPath(); winShape(ctx, st, a, b, z0, z1, 0); });
+    ctx.fillStyle = '#1d1840'; ctx.fill();
+    // 星星位置（畫面每幀閃爍；只留在玻璃裡的）
+    for (let n = 0; n < 9; n++) {
+      const u = ((n * 37) % 23) / 23 * 0.9 + 0.05, v = ((n * 53) % 19) / 19 * 0.8 + 0.1;
+      const p = onX ? P(a + (b - a) * u, 0, z0 + (z1 - z0) * v) : P(0, a + (b - a) * u, z0 + (z1 - z0) * v);
+      if (ctx.isPointInPath(p[0], p[1])) stars.push([R(p[0]), R(p[1]), n * 1.7 + a]);
+    }
+    ctx.clip();
     if (deco === 'planet') {
       const [px, py] = onX ? P(a + (b - a) * 0.65, 0, (z0 + z1) / 2) : P(0, a + (b - a) * 0.35, (z0 + z1) / 2);
       ell(ctx, px, py, V.hw * 0.4, V.hw * 0.4); ctx.fillStyle = '#ffb86b'; ctx.fill();
@@ -213,15 +236,18 @@
       ctx.fillStyle = '#ffd34d'; [-0.25, 0, 0.25].forEach(k => ctx.fillRect(R(ux + k * V.hw), R(uy), 1, 1));
     }
     ctx.restore();
-    poly(ctx, pts); ctx.lineWidth = 2; ctx.strokeStyle = '#ffffff'; ctx.stroke();
-    const m = (a + b) / 2, l = onX ? [P(m, 0, z0), P(m, 0, z1)] : [P(0, m, z0), P(0, m, z1)];
-    ctx.beginPath(); ctx.moveTo(...l[0]); ctx.lineTo(...l[1]); ctx.lineWidth = 1.5; ctx.stroke();
-    // 星星位置（畫面每幀閃爍）
-    for (let n = 0; n < 9; n++) {
-      const u = ((n * 37) % 23) / 23 * 0.9 + 0.05, v = ((n * 53) % 19) / 19 * 0.8 + 0.1;
-      const p = onX ? P(a + (b - a) * u, 0, z0 + (z1 - z0) * v) : P(0, a + (b - a) * u, z0 + (z1 - z0) * v);
-      stars.push([R(p[0]), R(p[1]), n * 1.7 + a]);
-    }
+    // 窗框（外框扣掉玻璃＝框）＋窗櫺
+    const fc = WIN_FRAME[st] || '#ffffff', ft = st === 'wide' ? 0.05 : 0.08;
+    inPlane(wallM(onX), () => {
+      ctx.beginPath(); winShape(ctx, st, a, b, z0, z1, ft); winShape(ctx, st, a, b, z0, z1, 0);
+      ctx.fillStyle = fc; ctx.fill('evenodd');
+      const m = (a + b) / 2, bar = (u0, v0, w, h) => ctx.fillRect(u0, v0, w, h);
+      if (st === 'cross') bar(m - 0.04, z0, 0.08, z1 - z0);
+      if (st === 'grid') { [0.25, 0.5, 0.75].forEach(k => bar(a + (b - a) * k - 0.03, z0, 0.06, z1 - z0)); bar(a, (z0 + z1) / 2 - 0.03, b - a, 0.06); }
+      if (st === 'arch') { bar(m - 0.04, z0, 0.08, z1 - z0); bar(a, z1 - 0.35, b - a, 0.06); }
+      if (st === 'round') { ctx.fillStyle = '#7d828e'; const n = Math.max(2, R((b - a) / 0.95)), cy = (z0 + z1) / 2; for (let k = 0; k < n; k++) { const x = a + (b - a) * (k + 0.5) / n; [0, 1, 2, 3, 4, 5].forEach(q => { const an = q / 6 * Math.PI * 2; ctx.fillRect(x + Math.cos(an) * 0.4 - 0.025, cy + Math.sin(an) * 0.35 - 0.025, 0.05, 0.05); }); } }
+      if (st === 'wide') { ctx.fillStyle = 'rgba(255,255,255,.18)'; ctx.beginPath(); ctx.moveTo(a + 0.3, z1); ctx.lineTo(a + 0.55, z1); ctx.lineTo(a + 0.25, z0); ctx.lineTo(a, z0); ctx.closePath(); ctx.fill(); }
+    });
   }
   function signBoard(onX, along, z, w, size, bg) {
     const [x, y] = onX ? P(along, 0, z) : P(0, along, z);
@@ -229,24 +255,101 @@
     rr(ctx, -w / 2, -size * 0.9, w, size * 1.8, 3); ctx.fillStyle = bg; ctx.fill(); ctx.lineWidth = 1.5; ctx.strokeStyle = OUT; ctx.stroke();
     ctx.restore();
   }
+  const hash = (a, b) => { const v = Math.sin(a * 127.1 + b * 311.7) * 43758.5453; return v - Math.floor(v); };
+  // 地板一格
+  function floorTile(x, y, mat, col) {
+    const q = [P(x, y, 0), P(x + 1, y, 0), P(x + 1, y + 1, 0), P(x, y + 1, 0)];
+    if (mat === 'tile') { face(ctx, q, (x + y) % 2 ? col : shade(col, 0.45), shade(col, -0.08)); return; }
+    if (mat === 'carpet') { face(ctx, q, col, false); return; }
+    if (mat === 'marble') face(ctx, q, (x + y) % 2 ? col : shade(col, 0.2), shade(col, -0.12));
+    else if (mat === 'metal') face(ctx, q, shade(col, (x + y) % 2 ? 0 : -0.06), shade(col, -0.32));
+    else face(ctx, q, shade(col, (hash(x, y) - 0.5) * 0.1), false);
+    inPlane(floorM(), () => {
+      if (mat === 'wood') {
+        ctx.fillStyle = shade(col, -0.24);
+        for (let k = 0; k < 3; k++) { ctx.fillRect(x, y + k / 3, 1, 0.035); ctx.fillRect(x + hash(x + k, y * 3 + k), y + k / 3, 0.05, 1 / 3); }
+      } else if (mat === 'marble') {
+        ctx.strokeStyle = shade(col, -0.2); ctx.lineWidth = 0.035; ctx.beginPath();
+        const h1 = hash(x, y), h2 = hash(y, x);
+        ctx.moveTo(x + h1 * 0.6, y); ctx.quadraticCurveTo(x + 0.5, y + 0.5, x + 0.4 + h2 * 0.6, y + 1); ctx.stroke();
+      } else if (mat === 'metal') {
+        ctx.fillStyle = shade(col, 0.35); [[0.12, 0.12], [0.84, 0.12], [0.12, 0.84], [0.84, 0.84]].forEach(([u, v]) => ctx.fillRect(x + u, y + v, 0.06, 0.06));
+        ctx.fillStyle = shade(col, -0.18); [0.3, 0.5, 0.7].forEach(k => ctx.fillRect(x + k - 0.1, y + k - 0.02, 0.2, 0.04));
+      }
+    });
+  }
+  // 牆面材質＋圖案（平面座標，L＝牆長）
+  function wallSurface(onX, L, wc, cap, mat, pat) {
+    inPlane(wallM(onX), () => {
+      ctx.fillStyle = wc; ctx.fillRect(0, 0, L, WH);
+      const mort = shade(wc, -0.22);
+      if (mat === 'brick') {
+        for (let r = 0; r * 0.18 < WH; r++) for (let u = -0.25 * (r % 2); u < L; u += 0.5) { ctx.fillStyle = shade(wc, (hash(u * 4, r) - 0.5) * 0.08); ctx.fillRect(u, r * 0.18, 0.5, 0.18); ctx.fillStyle = mort; ctx.fillRect(u, r * 0.18, 0.04, 0.18); }
+        ctx.fillStyle = mort; for (let r = 0; r * 0.18 < WH; r++) ctx.fillRect(0, r * 0.18, L, 0.035);
+      } else if (mat === 'wood') {
+        for (let u = 0; u < L; u += 0.36) { ctx.fillStyle = shade(wc, (hash(u * 5, onX ? 1 : 2) - 0.5) * 0.08); ctx.fillRect(u, 0, 0.36, WH); ctx.fillStyle = mort; ctx.fillRect(u, 0, 0.04, WH); }
+      } else if (mat === 'stone') {
+        let v = 0, r = 0;
+        while (v < WH) { const h = 0.24 + hash(r, 7) * 0.12; let u = -hash(r, 3) * 0.4; while (u < L) { const w = 0.45 + hash(u * 3, r) * 0.45; ctx.fillStyle = shade(wc, (hash(u, r * 2) - 0.5) * 0.12); ctx.fillRect(u, v, w, h); ctx.fillStyle = mort; ctx.fillRect(u, v, 0.045, h); u += w; } ctx.fillStyle = mort; ctx.fillRect(0, v, L, 0.04); v += h; r++; }
+      } else if (mat === 'metal') {
+        ctx.fillStyle = mort; for (let u = 0; u < L; u += 1.1) ctx.fillRect(u, 0, 0.05, WH); ctx.fillRect(0, 1.1, L, 0.05);
+        ctx.fillStyle = shade(wc, 0.4); for (let u = 0; u < L; u += 1.1) [0.12, 0.98, 1.22, 2.0].forEach(v => { ctx.fillRect(u + 0.12, v, 0.06, 0.05); ctx.fillRect(u + 0.92, v, 0.06, 0.05); });
+      }
+      const top = WH - 0.42, low = 0.16;
+      if (pat === 'stripe') { ctx.fillStyle = shade(cap, 0.25); ctx.globalAlpha = 0.28; for (let u = 0.1; u < L; u += 0.5) ctx.fillRect(u, low, 0.22, top - low); ctx.globalAlpha = 1; }
+      if (pat === 'dots') { ctx.fillStyle = cap; ctx.globalAlpha = 0.4; for (let r = 0; low + 0.15 + r * 0.3 < top; r++) for (let u = 0.2 + (r % 2) * 0.25; u < L; u += 0.5) { ctx.beginPath(); ctx.ellipse(u, low + 0.15 + r * 0.3, 0.07, 0.06, 0, 0, Math.PI * 2); ctx.fill(); } ctx.globalAlpha = 1; }
+      if (pat === 'diamond') { ctx.save(); ctx.beginPath(); ctx.rect(0, low, L, top - low); ctx.clip(); ctx.strokeStyle = cap; ctx.globalAlpha = 0.35; ctx.lineWidth = 0.035; ctx.beginPath(); for (let u = -3; u < L + 3; u += 0.6) { ctx.moveTo(u, low); ctx.lineTo(u + (top - low), top); ctx.moveTo(u, top); ctx.lineTo(u + (top - low), low); } ctx.stroke(); ctx.restore(); }
+      if (pat === 'stars') { for (let k = 0; k < L * 3; k++) { const u = hash(k, 1) * L, v = low + 0.1 + hash(k, 2) * (top - low - 0.2); ctx.fillStyle = k % 3 ? '#ffffff' : '#ffd166'; ctx.globalAlpha = 0.75; ctx.fillRect(u - 0.025, v - 0.07, 0.05, 0.14); ctx.fillRect(u - 0.06, v - 0.025, 0.12, 0.05); } ctx.globalAlpha = 1; }
+      // 踢腳板＋頂邊（彩虹條＝原本那組）
+      ctx.fillStyle = pat === 'rainbow' ? '#9c8ad6' : cap; ctx.fillRect(0, 0, L, low);
+      if (pat === 'rainbow') [[WH - 0.42, WH - 0.3, '#ff8fb0'], [WH - 0.3, WH - 0.2, '#ffd166'], [WH - 0.2, WH - 0.1, '#7bc96f']].forEach(([z0, z1, col]) => { ctx.fillStyle = col; ctx.fillRect(0, z0, L, z1 - z0); });
+      else { ctx.fillStyle = cap; ctx.fillRect(0, WH - 0.2, L, 0.1); }
+    });
+    if (!onX) { ctx.save(); poly(ctx, [P(0, 0, 0), P(0, L, 0), P(0, L, WH), P(0, 0, WH)]); ctx.fillStyle = 'rgba(40,20,60,.07)'; ctx.fill(); ctx.restore(); }   // 側牆暗一點
+  }
+  // 走廊（店門口外面那條）
+  function hallway(C, Rw) {
+    const hc = G.deco(G.S, 'hallCol').c, mat = G.S.deco.hallMat, x0 = -1.6, x1 = C + 1.2, y0 = Rw, y1 = Rw + 1.4;
+    face(ctx, [P(x0, y0, 0), P(x1, y0, 0), P(x1, y1, 0), P(x0, y1, 0)], hc, false);
+    inPlane(floorM(), () => {
+      ctx.save(); ctx.beginPath(); ctx.rect(x0, y0, x1 - x0, y1 - y0); ctx.clip();
+      const ln = shade(hc, -0.14);
+      if (mat === 'tile') { ctx.fillStyle = ln; for (let i = -1; i <= C; i++) ctx.fillRect(i, y0, 0.04, 1.4); ctx.fillRect(x0, y0 + 0.7, x1 - x0, 0.035); }
+      else if (mat === 'wood') { for (let k = 0; k < 5; k++) { ctx.fillStyle = shade(hc, -0.22); ctx.fillRect(x0, y0 + k * 0.28, x1 - x0, 0.03); for (let u = x0 + hash(k, 9) * 1.4; u < x1; u += 1.4) ctx.fillRect(u, y0 + k * 0.28, 0.04, 0.28); } }
+      else if (mat === 'carpet') { ctx.fillStyle = shade(hc, 0.4); ctx.fillRect(x0, y0 + 0.1, x1 - x0, 0.07); ctx.fillRect(x0, y1 - 0.17, x1 - x0, 0.07); ctx.fillStyle = shade(hc, -0.12); for (let u = x0; u < x1; u += 0.5) ctx.fillRect(u, y0 + 0.66, 0.08, 0.08); }
+      else if (mat === 'metal') { ctx.fillStyle = shade(hc, -0.28); for (let u = x0; u < x1; u += 0.22) ctx.fillRect(u, y0, 0.035, 1.4); for (let v = y0; v < y1; v += 0.22) ctx.fillRect(x0, v, x1 - x0, 0.035); }
+      else if (mat === 'cobble') { for (let v = y0 + 0.1, r = 0; v < y1; v += 0.2, r++) for (let u = x0 + (r % 2) * 0.12; u < x1; u += 0.25) { ctx.beginPath(); ctx.ellipse(u, v, 0.1, 0.08, 0, 0, Math.PI * 2); ctx.fillStyle = shade(hc, (hash(u, v) - 0.5) * 0.2); ctx.fill(); ctx.lineWidth = 0.03; ctx.strokeStyle = shade(hc, -0.28); ctx.stroke(); } }
+      ctx.restore();
+    });
+  }
+  // 入口：門口地毯延伸到走廊，畫往內的箭頭
+  function doorMat() {
+    const d = G.DOOR;
+    face(ctx, [P(d.x + 0.12, d.y + 0.15, 0), P(d.x + 0.88, d.y + 0.15, 0), P(d.x + 0.88, d.y + 1.75, 0), P(d.x + 0.12, d.y + 1.75, 0)], '#e07a5f');
+    inPlane(floorM(), () => {
+      ctx.fillStyle = '#f4b183'; ctx.fillRect(d.x + 0.12, d.y + 0.15, 0.06, 1.6); ctx.fillRect(d.x + 0.82, d.y + 0.15, 0.06, 1.6);
+      // 兩個往店內（y 變小）的箭頭
+      [d.y + 0.35, d.y + 1.05].forEach(v => {
+        ctx.beginPath(); ctx.moveTo(d.x + 0.5, v); ctx.lineTo(d.x + 0.76, v + 0.3); ctx.lineTo(d.x + 0.6, v + 0.3); ctx.lineTo(d.x + 0.6, v + 0.58); ctx.lineTo(d.x + 0.4, v + 0.58); ctx.lineTo(d.x + 0.4, v + 0.3); ctx.lineTo(d.x + 0.24, v + 0.3); ctx.closePath();
+        ctx.fillStyle = '#fff4d6'; ctx.fill(); ctx.lineWidth = 0.04; ctx.strokeStyle = '#8a3a22'; ctx.stroke();
+      });
+    });
+  }
   function drawRoom() {
     const S = G.S, C = G.COLS, Rw = G.ROWS;
-    ctx.fillStyle = '#2a2145'; ctx.fillRect(0, 0, AW, AH);
-    // 人行道
-    face(ctx, [P(-1.6, Rw, 0), P(C + 1.2, Rw, 0), P(C + 1.2, Rw + 1.4, 0), P(-1.6, Rw + 1.4, 0)], '#b9b4c9', false);
-    for (let i = -1; i <= C; i++) { ctx.beginPath(); ctx.moveTo(...P(i, Rw, 0)); ctx.lineTo(...P(i, Rw + 1.4, 0)); ctx.strokeStyle = '#a19bb4'; ctx.lineWidth = 1; ctx.stroke(); }
-    face(ctx, [P(C, 0, 0), P(C, Rw, 0), P(C, Rw, -0.3), P(C, 0, -0.3)], '#a99878');
+    ctx.clearRect(0, 0, AW, AH);   // 第 17 輪：背景透明，露出後面的太空銀河
+    hallway(C, Rw);
+    const fc = G.deco(S, 'floorCol').c, fm = S.deco.floorMat;
+    face(ctx, [P(C, 0, 0), P(C, Rw, 0), P(C, Rw, -0.3), P(C, 0, -0.3)], shade(fc, -0.35));
     // 地板
-    for (let y = 0; y < Rw; y++) for (let x = 0; x < C; x++) face(ctx, [P(x, y, 0), P(x + 1, y, 0), P(x + 1, y + 1, 0), P(x, y + 1, 0)], (x + y) % 2 ? '#f1e2c8' : '#fbf1de', '#e2cfae');
-    const d = G.DOOR;
-    face(ctx, [P(d.x + 0.12, d.y + 0.15, 0), P(d.x + 0.88, d.y + 0.15, 0), P(d.x + 0.88, d.y + 0.95, 0), P(d.x + 0.12, d.y + 0.95, 0)], '#e07a5f');
+    for (let y = 0; y < Rw; y++) for (let x = 0; x < C; x++) floorTile(x, y, fm, fc);
+    if (fm === 'carpet') inPlane(floorM(), () => { ctx.fillStyle = shade(fc, -0.2); ctx.fillRect(0.3, 0.3, C - 0.6, 0.08); ctx.fillRect(0.3, Rw - 0.38, C - 0.6, 0.08); ctx.fillRect(0.3, 0.3, 0.08, Rw - 0.6); ctx.fillRect(C - 0.38, 0.3, 0.08, Rw - 0.6);
+      ctx.fillStyle = shade(fc, 0.22); for (let y = 1; y < Rw - 1; y++) for (let x = 1; x < C - 1; x++) if ((x + y) % 2) ctx.fillRect(x + 0.45, y + 0.45, 0.1, 0.1); });
+    doorMat();
     // 後牆
-    face(ctx, [P(0, 0, 0), P(0, Rw, 0), P(0, Rw, WH), P(0, 0, WH)], '#e2d6fa');
-    face(ctx, [P(0, 0, 0), P(C, 0, 0), P(C, 0, WH), P(0, 0, WH)], '#efe6ff');
-    [[0, 0.16, '#9c8ad6'], [WH - 0.42, WH - 0.3, '#ff8fb0'], [WH - 0.3, WH - 0.2, '#ffd166'], [WH - 0.2, WH - 0.1, '#7bc96f']].forEach(([z0, z1, col]) => {
-      face(ctx, [P(0, 0, z0), P(0, Rw, z0), P(0, Rw, z1), P(0, 0, z1)], shade(col, -0.08), false);
-      face(ctx, [P(0, 0, z0), P(C, 0, z0), P(C, 0, z1), P(0, 0, z1)], col, false);
-    });
+    const W = G.deco(S, 'wallCol');
+    wallSurface(false, Rw, shade(W.c, -0.04), W.cap, S.deco.wallMat, S.deco.wallPat);
+    wallSurface(true, C, W.c, W.cap, S.deco.wallMat, S.deco.wallPat);
     stars = [];
     wallWin(true, 0.6, 3.4, 0.55, 1.6, 'planet');
     wallWin(true, C - 3.4, C - 0.6, 0.55, 1.6, 'ufo');
@@ -257,19 +360,21 @@
     signBoard(true, C / 2, 1.12, 92, 10, '#ffd166');
     signs = [
       { along: C / 2, z: 1.12, text: S.owner ? `${S.owner}的吸貓擼狗店` : '吸貓擼狗店', size: S.owner ? Math.min(9.5, 9.5 * 7 / (S.owner.length + 6)) : 9.5, color: '#5a3a22', icon: S.faction === 'woof' ? 'dog' : S.faction === 'meow' ? 'cat' : 'paw' },
-      { along: C / 2, z: 0.48, text: f.name + ' 地球分店', size: 6, color: '#7d6bb5' },
+      { along: C / 2, z: 0.48, text: f.name + ' 地球分店', size: 6, color: W.id === 'dark' || W.id === 'navy' || W.id === 'green' || W.id === 'brick' ? '#f3ecff' : '#7d6bb5' },
     ];
     // 牆頂
-    face(ctx, [P(-CAP, -CAP, WH), P(C, -CAP, WH), P(C, 0, WH), P(0, 0, WH)], '#9c8ad6');
-    face(ctx, [P(-CAP, -CAP, WH), P(0, 0, WH), P(0, Rw, WH), P(-CAP, Rw, WH)], '#8e7cc8');
-    face(ctx, [P(C, -CAP, 0), P(C, 0, 0), P(C, 0, WH), P(C, -CAP, WH)], '#7d6bb5');
-    face(ctx, [P(-CAP, Rw, 0), P(0, Rw, 0), P(0, Rw, WH), P(-CAP, Rw, WH)], '#6c5aa5');
+    const cap = S.deco.wallPat === 'rainbow' && W.id === 'lilac' ? '#9c8ad6' : W.cap;
+    face(ctx, [P(-CAP, -CAP, WH), P(C, -CAP, WH), P(C, 0, WH), P(0, 0, WH)], cap);
+    face(ctx, [P(-CAP, -CAP, WH), P(0, 0, WH), P(0, Rw, WH), P(-CAP, Rw, WH)], shade(cap, -0.08));
+    face(ctx, [P(C, -CAP, 0), P(C, 0, 0), P(C, 0, WH), P(C, -CAP, WH)], shade(cap, -0.18));
+    face(ctx, [P(-CAP, Rw, 0), P(0, Rw, 0), P(0, Rw, WH), P(-CAP, Rw, WH)], shade(cap, -0.28));
   }
+  const roomKeyOf = S => S.faction + '|' + (S.owner || '') + '|' + JSON.stringify(S.deco || {});
   function buildRoom() {
     roomC = mk(AW, AH); ctx = roomC.getContext('2d');
     drawRoom();
-    pixelize(roomC, { k: 34 });
-    ctx = bctx; roomKey = G.S.faction + '|' + (G.S.owner || '');
+    pixelize(roomC, { k: 56 });
+    ctx = bctx; roomKey = roomKeyOf(G.S);
   }
 
   // ---------------- 物件精靈圖（快取）----------------
@@ -280,9 +385,99 @@
   const FW = 48, FH = 72, FAX = 24, FAY = 46;
   const FURN_Z = { station: 0.42, counter: 0.62, chair: 0.3, bowl: 0.05, tower: 1.22, dogbed: 0.14, plant: 0 };
   const FURN_SH = { station: 0.45, counter: 0.5, chair: 0.32, bowl: 0.34, tower: 0.45, dogbed: 0.48, plant: 0.25 };
-  function drawFurn(c, type, i, j) {
+  // 第 17 輪：家具風格（北歐／蒸氣龐克／未來科技／歐式古典），高度跟基本款一樣，貓狗坐的位置不變
+  const FSP = {
+    nordic: { body: '#3a3a40', top: '#d9d9d5', soft: '#b4b4b0', wood: '#d8c3a0', trim: '#8a8a90', acc: '#f2f2ee', pot: '#a2a2a6', leaf: '#4f7d5a' },
+    steam: { body: '#6b4423', top: '#3b2a1e', soft: '#8b2e2e', wood: '#5a3a22', trim: '#d4a24c', acc: '#b87333', pot: '#b87333', leaf: '#6b8f3a' },
+    tech: { body: '#e8eef5', top: '#c9d6e6', soft: '#9fb4d8', wood: '#dfe7f0', trim: '#3ef0ff', acc: '#ff5ad8', pot: '#f2f6fa', leaf: '#5ff5c8' },
+    royal: { body: '#9b1b30', top: '#f6ecd6', soft: '#c2364f', wood: '#f6ecd6', trim: '#e8c15a', acc: '#fff2b8', pot: '#e8c15a', leaf: '#3f8f4a' },
+  };
+  function legs4(c, i, j, z, h, col, ins, w) { ins = ins || 0.16; w = w || 0.07; [[ins, ins], [1 - ins - w, ins], [ins, 1 - ins - w], [1 - ins - w, 1 - ins - w]].forEach(([a, b]) => box(c, i + a, j + b, w, w, z, h, col)); }
+  function dots(c, pts, col) { c.fillStyle = col; pts.forEach(([x, y, z]) => { const [sx, sy] = P(x, y, z); c.fillRect(R(sx), R(sy), 1, 1); }); }
+  function gear(c, x, y, z, r, col) {
+    const [sx, sy] = P(x, y, z), rp = r * V.hw;
+    for (let k = 0; k < 8; k++) { const an = k / 8 * Math.PI * 2; c.fillStyle = col; c.fillRect(R(sx + Math.cos(an) * rp * 1.25) - 1, R(sy + Math.sin(an) * rp * 0.8) - 1, 2, 2); }
+    ell(c, sx, sy, rp, rp * 0.65); fs(c, col, 1); ell(c, sx, sy, rp * 0.35, rp * 0.25); fs(c, shade(col, -0.45));
+  }
+  const pawMark = (c, ci, cj, z, col) => { c.fillStyle = col; [[0, 0.06, 0.13], [-0.14, -0.12, 0.06], [-0.02, -0.18, 0.06], [0.1, -0.15, 0.06], [0.17, -0.05, 0.06]].forEach(([dx, dy, r]) => { const [sx, sy] = P(ci + dx, cj + dy, z); ell(c, sx, sy, r * V.hw, r * V.hh); c.fill(); }); };
+  function drawFurnStyled(c, type, i, j, st) {
+    const K2 = FSP[st], ci = i + 0.5, cj = j + 0.5;
+    const steam = st === 'steam', tech = st === 'tech', royal = st === 'royal', nordic = st === 'nordic';
+    switch (type) {
+      case 'station':
+        if (royal) { legs4(c, i, j, 0, 0.18, K2.trim, 0.14, 0.09); box(c, i + 0.12, j + 0.12, 0.76, 0.76, 0.16, 0.16, K2.body); box(c, i + 0.1, j + 0.1, 0.8, 0.8, 0.31, 0.03, K2.trim); box(c, i + 0.14, j + 0.14, 0.72, 0.72, 0.34, 0.07, K2.soft); dots(c, [[i + 0.14, j + 0.86, 0.12], [i + 0.86, j + 0.86, 0.12], [i + 0.86, j + 0.14, 0.12]], K2.trim); pawMark(c, ci, cj, 0.42, K2.trim); }
+        else if (nordic) { legs4(c, i, j, 0, 0.2, K2.wood, 0.16, 0.06); box(c, i + 0.12, j + 0.12, 0.76, 0.76, 0.2, 0.12, K2.body); box(c, i + 0.14, j + 0.14, 0.72, 0.72, 0.32, 0.08, K2.top); pawMark(c, ci, cj, 0.4, '#ffffff'); }
+        else if (steam) { box(c, i + 0.12, j + 0.12, 0.76, 0.76, 0, 0.28, K2.body); box(c, i + 0.105, j + 0.105, 0.79, 0.79, 0.1, 0.05, K2.trim); box(c, i + 0.16, j + 0.16, 0.68, 0.68, 0.28, 0.12, K2.soft); dots(c, [[i + 0.18, j + 0.18, 0.4], [i + 0.82, j + 0.18, 0.4], [i + 0.18, j + 0.82, 0.4], [i + 0.82, j + 0.82, 0.4]], '#ffe08a'); gear(c, i + 0.35, j + 0.9, 0.2, 0.1, K2.trim); pawMark(c, ci, cj, 0.4, K2.trim); }
+        else { box(c, i + 0.14, j + 0.14, 0.72, 0.72, 0, 0.26, K2.body); box(c, i + 0.13, j + 0.13, 0.74, 0.74, 0.08, 0.04, K2.trim); box(c, i + 0.16, j + 0.16, 0.68, 0.68, 0.26, 0.12, K2.soft); disc(c, ci, cj, 0.39, 0.26, '#bff9ff', K2.trim); pawMark(c, ci, cj, 0.4, K2.acc); }
+        break;
+      case 'counter': {
+        if (nordic) { box(c, i + 0.06, j + 0.1, 0.88, 0.8, 0, 0.56, K2.wood); box(c, i + 0.04, j + 0.08, 0.92, 0.84, 0.56, 0.06, K2.body); box(c, i + 0.6, j + 0.2, 0.26, 0.24, 0.62, 0.04, '#2a2a30'); face(c, [P(i + 0.62, j + 0.44, 0.84), P(i + 0.84, j + 0.44, 0.84), P(i + 0.84, j + 0.44, 0.66), P(i + 0.62, j + 0.44, 0.66)], '#9fd8ff', '#2a2a30'); }
+        else if (steam) { box(c, i + 0.06, j + 0.1, 0.88, 0.8, 0, 0.56, K2.wood); [0.08, 0.4].forEach(z => box(c, i + 0.055, j + 0.095, 0.89, 0.81, z, 0.05, K2.trim)); box(c, i + 0.04, j + 0.08, 0.92, 0.84, 0.56, 0.06, K2.top); box(c, i + 0.56, j + 0.16, 0.32, 0.32, 0.62, 0.22, K2.trim); disc(c, i + 0.72, j + 0.32, 0.84, 0.08, '#ffd166'); cyl(c, i + 0.22, j + 0.22, 0.62, 0.32, 0.06, K2.acc, K2.acc); dots(c, [[i + 0.1, j + 0.9, 0.3], [i + 0.5, j + 0.9, 0.3], [i + 0.9, j + 0.9, 0.3]], '#ffe08a'); }
+        else if (tech) { box(c, i + 0.06, j + 0.1, 0.88, 0.8, 0, 0.56, K2.body); box(c, i + 0.055, j + 0.095, 0.89, 0.81, 0.3, 0.04, K2.trim); box(c, i + 0.04, j + 0.08, 0.92, 0.84, 0.56, 0.06, '#bff0ff'); face(c, [P(i + 0.56, j + 0.36, 1.0), P(i + 0.9, j + 0.36, 1.0), P(i + 0.9, j + 0.36, 0.7), P(i + 0.56, j + 0.36, 0.7)], 'rgba(62,240,255,.7)', K2.trim); box(c, i + 0.68, j + 0.3, 0.1, 0.1, 0.62, 0.08, K2.top); }
+        else { box(c, i + 0.06, j + 0.1, 0.88, 0.8, 0, 0.56, K2.top); [0.04, 0.46].forEach(z => box(c, i + 0.055, j + 0.095, 0.89, 0.81, z, 0.04, K2.trim)); box(c, i + 0.2, j + 0.895, 0.6, 0.01, 0.14, 0.26, K2.body); box(c, i + 0.04, j + 0.08, 0.92, 0.84, 0.56, 0.06, '#fbf7ef'); box(c, i + 0.58, j + 0.16, 0.3, 0.3, 0.62, 0.2, K2.trim); face(c, [P(i + 0.6, j + 0.46, 0.8), P(i + 0.86, j + 0.46, 0.8), P(i + 0.86, j + 0.46, 0.7), P(i + 0.6, j + 0.46, 0.7)], K2.body); }
+        break;
+      }
+      case 'chair':
+        if (tech) { cyl(c, ci, cj, 0, 0.22, 0.08, K2.body, K2.top); box(c, i + 0.2, j + 0.2, 0.6, 0.6, 0.2, 0.1, K2.body); box(c, i + 0.19, j + 0.19, 0.62, 0.62, 0.22, 0.03, K2.trim); box(c, i + 0.2, j + 0.22, 0.1, 0.56, 0.3, 0.42, K2.body); box(c, i + 0.195, j + 0.4, 0.11, 0.2, 0.45, 0.2, K2.trim); }
+        else {
+          const leg = royal ? K2.trim : steam ? K2.trim : K2.wood, seat = nordic ? K2.body : K2.soft;
+          legs4(c, i, j, 0, 0.22, leg, 0.24, 0.08);
+          box(c, i + 0.22, j + 0.22, 0.56, 0.56, 0.22, 0.08, seat);
+          if (royal) { box(c, i + 0.2, j + 0.2, 0.12, 0.6, 0.3, 0.5, K2.trim); box(c, i + 0.215, j + 0.27, 0.11, 0.46, 0.36, 0.36, K2.body); disc(c, i + 0.26, j + 0.5, 0.82, 0.08, K2.trim); }
+          else if (steam) { box(c, i + 0.22, j + 0.22, 0.1, 0.56, 0.3, 0.42, K2.wood); dots(c, [[i + 0.32, j + 0.3, 0.66], [i + 0.32, j + 0.7, 0.66], [i + 0.32, j + 0.3, 0.38], [i + 0.32, j + 0.7, 0.38]], '#ffe08a'); box(c, i + 0.215, j + 0.215, 0.11, 0.57, 0.62, 0.04, K2.trim); }
+          else { box(c, i + 0.22, j + 0.24, 0.06, 0.06, 0.3, 0.4, K2.wood); box(c, i + 0.22, j + 0.7, 0.06, 0.06, 0.3, 0.4, K2.wood); box(c, i + 0.21, j + 0.22, 0.08, 0.56, 0.56, 0.14, K2.wood); }
+        }
+        break;
+      case 'bowl':
+        if (nordic) disc(c, ci, cj, 0, 0.4, K2.wood);
+        if (royal) cyl(c, ci, cj, 0, 0.04, 0.34, K2.trim, shade(K2.trim, -0.2));
+        cyl(c, ci, cj, royal ? 0.04 : 0, royal ? 0.1 : 0.12, 0.3, nordic ? '#6e625a' : tech ? '#2a3a55' : royal ? K2.body : '#7a3a12', nordic ? K2.pot : tech ? K2.body : royal ? K2.trim : K2.acc);
+        if (tech) disc(c, ci, cj, 0.125, 0.3, 'rgba(0,0,0,0)', K2.trim);
+        if (steam) dots(c, [[ci - 0.3, cj, 0.06], [ci + 0.3, cj, 0.06], [ci, cj + 0.3, 0.06], [ci, cj - 0.3, 0.06]], '#ffe08a');
+        c.fillStyle = '#7a3a12';
+        [[-0.12, -0.04], [0.04, 0.06], [0.12, -0.08], [-0.04, 0.14]].forEach(([dx, dy]) => { const [sx, sy] = P(ci + dx, cj + dy, 0.13); c.fillRect(R(sx), R(sy), 2, 1); });
+        break;
+      case 'tower': {
+        const post = (a, b, h) => (steam ? cyl(c, i + a + 0.07, j + b + 0.07, 0.12, h, 0.07, K2.trim, K2.acc) : box(c, i + a, j + b, 0.14, 0.14, 0.12, h, nordic ? K2.wood : royal ? K2.trim : K2.body));
+        box(c, i + 0.1, j + 0.1, 0.8, 0.8, 0, 0.12, nordic ? K2.body : steam ? K2.wood : royal ? K2.body : K2.body);
+        if (tech || royal) box(c, i + 0.09, j + 0.09, 0.82, 0.82, 0.04, 0.03, K2.trim);
+        post(0.24, 0.24, 1.0); post(0.62, 0.6, 0.58);
+        const plat = (a, b, w, z) => { if (tech) box(c, i + a, j + b, w, w, z - 0.03, 0.03, K2.trim); box(c, i + a, j + b, w, w, z, 0.08, nordic ? K2.top : steam ? K2.top : royal ? K2.soft : K2.body); if (royal || steam) box(c, i + a - 0.01, j + b - 0.01, w + 0.02, w + 0.02, z + 0.07, 0.02, K2.trim); };
+        plat(0.4, 0.36, 0.5, 0.7); plat(0.1, 0.1, 0.52, 1.12);
+        if (steam) gear(c, i + 0.36, j + 0.62, 1.16, 0.1, K2.trim);
+        if (royal) dots(c, [[i + 0.12, j + 0.12, 1.24], [i + 0.6, j + 0.12, 1.24], [i + 0.12, j + 0.6, 1.24]], K2.trim);
+        if (tech) disc(c, i + 0.36, j + 0.36, 1.3, 0.12, '#bff9ff', K2.trim);
+        { const [sx, sy] = P(i + 0.86, j + 0.4, 0.7); c.fillStyle = '#888'; c.fillRect(R(sx), R(sy), 1, R(V.zu * 0.3)); ell(c, sx + 0.5, sy + V.zu * 0.36, 2.2, 2.2); fs(c, tech ? K2.acc : royal ? K2.trim : nordic ? '#ffffff' : K2.acc, 1); }
+        break;
+      }
+      case 'dogbed': {
+        const side = nordic ? K2.trim : steam ? K2.body : tech ? K2.body : K2.body, rim = nordic ? K2.soft : steam ? K2.trim : tech ? K2.trim : K2.trim, inner = nordic ? '#e6e6e2' : steam ? '#c8a070' : tech ? K2.soft : K2.top;
+        cyl(c, ci, cj, 0, 0.14, 0.44, rim, side);
+        disc(c, ci, cj, 0.14, 0.3, inner);
+        const [a1, b1] = P(ci + 0.18, cj - 0.22, 0.2), [a2, b2] = P(ci + 0.32, cj - 0.02, 0.2), bc = steam || royal ? K2.trim : tech ? K2.trim : '#ffffff';
+        c.beginPath(); c.moveTo(a1, b1); c.lineTo(a2, b2); c.strokeStyle = bc; c.lineWidth = 2; c.stroke();
+        [[a1, b1], [a2, b2]].forEach(([x, y]) => { ell(c, x, y, 1.6, 1.6); fs(c, bc, 1); });
+        if (steam) dots(c, [[ci - 0.44, cj, 0.08], [ci, cj + 0.44, 0.08], [ci + 0.31, cj + 0.31, 0.08], [ci - 0.31, cj + 0.31, 0.08]], '#ffe08a');
+        break;
+      }
+      case 'plant': {
+        if (royal) { cyl(c, ci, cj, 0, 0.1, 0.1, K2.trim, shade(K2.trim, -0.2)); cyl(c, ci, cj, 0.1, 0.2, 0.2, shade(K2.trim, 0.2), K2.trim); const [sx, sy] = P(ci, cj, 0.62); ell(c, sx, sy, V.hw * 0.34, V.hw * 0.34); fs(c, K2.leaf, 1); ell(c, sx - 3, sy - 3, V.hw * 0.12, V.hw * 0.1); c.fillStyle = shade(K2.leaf, 0.3); c.fill(); dots(c, [[ci - 0.1, cj - 0.1, 0.75], [ci + 0.12, cj, 0.58]], '#ff8fb0'); break; }
+        if (nordic) box(c, i + 0.32, j + 0.32, 0.36, 0.36, 0, 0.3, K2.pot);
+        else if (steam) { cyl(c, ci, cj, 0, 0.3, 0.2, '#5a3a22', K2.acc); box(c, i + 0.29, j + 0.29, 0.42, 0.42, 0.12, 0.04, K2.trim); }
+        else { cyl(c, ci, cj, 0, 0.3, 0.2, K2.top, K2.pot); disc(c, ci, cj, 0.15, 0.21, 'rgba(0,0,0,0)', K2.trim); }
+        const [sx, sy] = P(ci, cj, 0.55);
+        const leaves = nordic ? [[-0.3, 0.05, -0.6], [0.3, 0.05, 0.6], [0, -0.3, 0]] : [[-0.35, 0.1, -0.5], [0.35, 0.1, 0.5], [0, -0.25, 0], [-0.2, 0.3, -1], [0.2, 0.3, 1]];
+        leaves.forEach(([dx, dy, rot]) => { ell(c, sx + dx * V.hw, sy + dy * V.hw, V.hw * (nordic ? 0.24 : 0.17), V.hw * (nordic ? 0.38 : 0.34), rot); fs(c, K2.leaf, 1); });
+        if (steam) gear(c, ci, cj, 0.95, 0.09, K2.trim);
+        if (tech) dots(c, [[ci, cj - 0.2, 0.9], [ci + 0.2, cj, 0.75], [ci - 0.2, cj + 0.1, 0.8]], '#ffffff');
+        break;
+      }
+    }
+  }
+  function drawFurn(c, type, i, j, st) {
     const ci = i + 0.5, cj = j + 0.5;
     if (SHADOW) { disc(c, ci, cj + 0.04, 0, FURN_SH[type], '#000', false); return; }
+    if (st && FSP[st]) { drawFurnStyled(c, type, i, j, st); return; }
     switch (type) {
       case 'station':
         box(c, i + 0.12, j + 0.12, 0.76, 0.76, 0, 0.3, '#d9a066');
@@ -333,23 +528,25 @@
       }
     }
   }
-  function furnSprite(type, shadow) {
-    return cached('f|' + type + '|' + !!shadow, () => {
+  function furnSprite(type, shadow, st) {
+    st = shadow ? '' : st || '';
+    return cached('f|' + type + '|' + !!shadow + '|' + st, () => {
       const c = mk(FW, FH);
-      withV(FAX, FAY, () => { SHADOW = !!shadow; try { drawFurn(c.getContext('2d'), type, 0, 0); } finally { SHADOW = false; } });
-      return pixelize(c, { k: 12 });
+      withV(FAX, FAY, () => { SHADOW = !!shadow; try { drawFurn(c.getContext('2d'), type, 0, 0, st); } finally { SHADOW = false; } });
+      return pixelize(c, { k: st ? 16 : 12 });
     });
   }
   const furnUrl = {};
-  D.furnIcon = type => furnUrl[type] || (furnUrl[type] = cropScale(furnSprite(type), 2));
+  D.furnIcon = (type, st) => { const k = type + '|' + (st || ''); return furnUrl[k] || (furnUrl[k] = cropScale(furnSprite(type, false, st), 2)); };
 
   // 前方矮玻璃牆（每格一段，跟角色一起排深度）
   function glassSprite(side) {
-    return cached('g|' + side, () => {
-      const c = mk(48, 40), x = c.getContext('2d');
+    const S = G.S, gc = G.deco(S, 'glassCol').c, mc = G.deco(S, 'railCol').c;
+    return cached('g|' + side + '|' + gc + mc, () => {
+      const c = mk(48, 40), x = c.getContext('2d'), [r, g, b] = hexRgb(gc), fill = `rgba(${r},${g},${b},.45)`, edge = shade(gc, -0.4);
       withV(24, 26, () => {
-        if (side === 'y') { face(x, [P(0, 0, 0), P(1, 0, 0), P(1, 0, GLASS_H), P(0, 0, GLASS_H)], 'rgba(190,230,255,.45)', 'rgba(120,150,190,.8)'); box(x, 0, -0.06, 1, 0.12, GLASS_H, 0.06, '#d9cdf5'); }
-        else { face(x, [P(0, 0, 0), P(0, 1, 0), P(0, 1, GLASS_H), P(0, 0, GLASS_H)], 'rgba(190,230,255,.45)', 'rgba(120,150,190,.8)'); box(x, -0.06, 0, 0.12, 1, GLASS_H, 0.06, '#d9cdf5'); }
+        if (side === 'y') { face(x, [P(0, 0, 0), P(1, 0, 0), P(1, 0, GLASS_H), P(0, 0, GLASS_H)], fill, edge); box(x, 0, -0.06, 1, 0.12, GLASS_H, 0.06, mc); box(x, 0, -0.04, 0.06, 0.08, 0, GLASS_H, mc); }
+        else { face(x, [P(0, 0, 0), P(0, 1, 0), P(0, 1, GLASS_H), P(0, 0, GLASS_H)], fill, edge); box(x, -0.06, 0, 0.12, 1, GLASS_H, 0.06, mc); box(x, -0.04, 0, 0.08, 0.06, 0, GLASS_H, mc); }
       });
       return pixelize(c, { k: 8, soft: true });
     });
@@ -629,9 +826,10 @@
     const S = G.S;
     if (!S || !buf) return;
     const t = now / 1000;
-    if (roomKey !== S.faction + '|' + (S.owner || '') || !roomC) buildRoom();
+    if (roomKey !== roomKeyOf(S) || !roomC) buildRoom();
     ctx = bctx; ctx.imageSmoothingEnabled = false;
     ctx.globalAlpha = 1;
+    ctx.clearRect(0, 0, AW, AH);
     ctx.drawImage(roomC, 0, 0);
     ctx.fillStyle = '#ffffff';
     stars.forEach(([x, y, ph]) => { if (Math.sin(t * 2.2 + ph) > -0.2) ctx.fillRect(x, y, 1, 1); });
@@ -650,8 +848,8 @@
 
     // 深度排序：x+y 越大越前面
     const list = [];
-    S.furn.forEach(f => list.push({ k: f.x + f.y, d: () => { const [x, y] = P(f.x, f.y, 0); blit(furnSprite(f.type), x - FAX, y - FAY); } }));
-    if (hv && hv.ok && hv.type && hv.type !== 'remove') list.push({ k: hv.x + hv.y, d: () => { ctx.globalAlpha = 0.6; const [x, y] = P(hv.x, hv.y, 0); blit(furnSprite(hv.type), x - FAX, y - FAY); ctx.globalAlpha = 1; } });
+    S.furn.forEach(f => list.push({ k: f.x + f.y, d: () => { const [x, y] = P(f.x, f.y, 0); blit(furnSprite(f.type, false, f.st), x - FAX, y - FAY); } }));
+    if (hv && hv.ok && hv.type && hv.type !== 'remove') { const ht = G.sim.toolOf(hv.type); list.push({ k: hv.x + hv.y, d: () => { ctx.globalAlpha = 0.6; const [x, y] = P(hv.x, hv.y, 0); blit(furnSprite(ht.type, false, ht.st), x - FAX, y - FAY); ctx.globalAlpha = 1; } }); }
     for (let i = 0; i < G.COLS; i++) if (i !== G.DOOR.x) list.push({ k: i + G.ROWS - 0.45, d: () => { const [x, y] = P(i, G.ROWS, 0); blit(glassSprite('y'), x - 24, y - 26); } });
     for (let i = 0; i < G.ROWS; i++) list.push({ k: G.COLS + i - 0.45, d: () => { const [x, y] = P(G.COLS, i, 0); blit(glassSprite('x'), x - 24, y - 26); } });
     const crowd = !S.build;   // 建構模式：不畫貓狗客人
@@ -699,6 +897,7 @@
     // 放大到畫面
     vctx.setTransform(1, 0, 0, 1, 0, 0);
     vctx.imageSmoothingEnabled = false;
+    vctx.clearRect(0, 0, cv.width, cv.height);
     vctx.drawImage(buf, 0, 0, AW * K, AH * K);
     // 招牌文字（高解析度、斜貼牆面）
     signs.forEach(s => {

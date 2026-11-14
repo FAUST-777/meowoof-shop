@@ -155,8 +155,9 @@
     p.anim = rnd(0, 10); p.face = 1; p.restStage = 0; p.ate = 0; p.retry = 0; p.timer = 0;
     return p;
   }
-  function addFurn(type, x, y) {
+  function addFurn(type, x, y, st) {
     const f = { id: S.nextId++, type, x, y, pet: null, cust: null };
+    if (st) f.st = st;   // 第 17 輪：家具風格
     if (type === 'counter') f.queue = [];
     S.furn.push(f);
     return f;
@@ -171,7 +172,7 @@
   sim.newGame = function (faction, owner) {
     S = {
       v: 1, faction, owner: owner || '', freeRolls: 1, money: G.START_MONEY, day: 1, t: 0, rep: 2.5, furn: [], pets: [], custs: [], cand: [],
-      nextId: 1, spawnT: 1.5, stats: newStats(), total: newTotal(), hist: [], paused: false,
+      nextId: 1, spawnT: 1.5, stats: newStats(), total: newTotal(), hist: [], paused: false, deco: Object.assign({}, G.DECO_DEF),
     };
     G.START_LAYOUT[faction].forEach(([type, x, y]) => addFurn(type, x, y));
     rebuildGrid();
@@ -189,7 +190,7 @@
   sim.serialize = function () {
     const o = {};
     Object.keys(S).forEach(k => { if (k !== 'custs' && k !== 'furn' && k !== 'pets') o[k] = S[k]; });
-    o.furn = S.furn.map(({ id, type, x, y }) => ({ id, type, x, y }));
+    o.furn = S.furn.map(({ id, type, x, y, st }) => (st ? { id, type, x, y, st } : { id, type, x, y }));
     o.pets = S.pets.map(p => { const q = {}; PET_KEEP.forEach(k => { q[k] = p[k]; }); return q; });
     return JSON.stringify(o);
   };
@@ -197,6 +198,7 @@
     S = Object.assign({ cand: [], hist: [] }, data);
     S.stats = Object.assign(newStats(), data.stats); S.total = Object.assign(newTotal(), data.total);
     S.custs = []; S.paused = false; S.build = false;
+    S.deco = Object.assign({}, G.DECO_DEF, data.deco);
     S.furn.forEach(f => { f.pet = null; f.cust = null; if (f.type === 'counter') f.queue = []; });
     S.pets.forEach(initPet);
     ensureWorld();
@@ -523,6 +525,14 @@
     return hit;
   }
 
+  // 第 17 輪：店面裝潢（建構模式中才能改、免費）
+  sim.setDeco = function (k, v) {
+    if (!S.build) return 'build';
+    if (k === 'reset') { S.deco = Object.assign({}, G.DECO_DEF); return 'ok'; }
+    if (!G.DECO[k] || !G.DECO[k].list.some(o => o.id === v)) return 'none';
+    S.deco = Object.assign({}, G.DECO_DEF, S.deco, { [k]: v });
+    return 'ok';
+  };
   // 第 14 輪：建構模式——貓狗、客人清場（貓狗在後台趴著休息），不接客、沒有營收；時間照走，打烊照付薪水
   sim.setBuild = function (on) {
     on = !!on;
@@ -585,7 +595,7 @@
       branch: G.RIVALS.filter(r => S.world.shops[r.id].owned).reduce((a, r) => a + G.branchIncome(r), 0),
       estNet: S.stats.income + S.stats.battle - S.stats.spent - wages + G.RIVALS.filter(r => S.world.shops[r.id].owned).reduce((a, r) => a + G.branchIncome(r), 0),
       wages, staff: S.pets.length,
-      furnValue: S.furn.reduce((a, f) => a + G.FURN[f.type].cost, 0),
+      furnValue: S.furn.reduce((a, f) => a + G.furnCost(f.type, f.st), 0),
       totalCost: S.total.spent + S.total.wages,
       avgOp: h.length ? Math.round(h.reduce((a, r) => a + r.op, 0) / h.length) : null,
       lastNet: last ? last.net : null,
@@ -714,13 +724,18 @@
   }
   const agentOn = (x, y) => S.pets.concat(S.custs).some(a => Math.round(a.x) === x && Math.round(a.y) === y);
 
-  sim.canPlace = function (type, x, y) {
+  // 工具字串：'station' 或 'station@steam'（第 17 輪：家具風格）
+  const toolOf = t => { const [type, st] = String(t).split('@'); return { type, st: st && G.FURN_STYLES[st] ? st : null }; };
+  sim.toolOf = toolOf;
+  sim.canPlace = function (tool, x, y) {
+    const { type, st } = toolOf(tool);
+    if (!G.FURN[type]) return 'none';
     if (!inside(x, y)) return 'out';
     if (grid[y][x]) return 'occupied';
     if (x === G.DOOR.x && y === G.DOOR.y) return 'door';
     if (agentOn(x, y)) return 'agent';
     if (!layoutOk(x, y, type)) return 'block';
-    if (S.money < G.FURN[type].cost) return 'money';
+    if (S.money < G.furnCost(type, st)) return 'money';
     return 'ok';
   };
   function relayout() {
@@ -734,11 +749,12 @@
     });
     S.furn.filter(f => f.type === 'counter').forEach(assignSpots);
   }
-  sim.place = function (type, x, y) {
-    const r = sim.canPlace(type, x, y);
+  sim.place = function (tool, x, y) {
+    const r = sim.canPlace(tool, x, y);
     if (r !== 'ok') return r;
-    spend(G.FURN[type].cost);
-    addFurn(type, x, y);
+    const { type, st } = toolOf(tool);
+    spend(G.furnCost(type, st));
+    addFurn(type, x, y, st);
     relayout();
     return 'ok';
   };
@@ -748,7 +764,7 @@
     const inUse = f.pet != null || f.cust != null || (f.queue && f.queue.length) ||
       S.pets.concat(S.custs).some(a => a.target === f.id);
     if (inUse) return 'busy';
-    spend(-Math.floor(G.FURN[f.type].cost / 2));
+    spend(-Math.floor(G.furnCost(f.type, f.st) / 2));
     S.furn = S.furn.filter(q => q !== f);
     relayout();
     return 'ok';

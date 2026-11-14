@@ -223,18 +223,28 @@
     }
   }
   function buildTab() {
+    const fst = UI.fstyle || '';
+    const styleTabs = [''].concat(G.FURN_STYLE_ORDER).map(k => `<button class="${fst === k ? 'on' : ''}" data-fstyle="${k}">${k ? G.FURN_STYLES[k].short : '基本'}</button>`).join('');
     const btns = G.BUILD_ORDER.map(t => {
-      const f = G.FURN[t];
-      return `<button class="bitem ${UI.tool === t ? 'on' : ''}" data-tool="${t}"><img class="pxi" src="${D.furnIcon(t)}" alt=""><b>${f.name}</b><span>$${f.cost}</span><small>${f.desc}</small></button>`;
+      const f = G.FURN[t], tool = fst ? t + '@' + fst : t;
+      return `<button class="bitem ${UI.tool === tool ? 'on' : ''}" data-tool="${tool}"><img class="pxi" src="${D.furnIcon(t, fst)}" alt=""><b>${f.name}</b><span>$${G.furnCost(t, fst)}</span><small>${f.desc}</small></button>`;
     }).join('');
     const bm = !!G.S.build;
+    const S = G.S, deco = G.DECO_ORDER.map(([title, keys]) => `<div class="dgroup"><h4>${title}</h4>${keys.map(k => {
+      const D2 = G.DECO[k], cur = G.deco(S, k).id;
+      return `<div class="drow"><span>${D2.name.replace(title, '') || D2.name}</span><div>${D2.list.map(o => `<button class="ch ${o.id === cur ? 'on' : ''}" data-deco="${k}:${o.id}">${o.c ? `<i style="background:${o.c}"></i>` : ''}${o.name}</button>`).join('')}</div></div>`;
+    }).join('')}</div>`).join('');
     return `<section class="card buildmode ${bm ? 'on' : ''}"><h3>建構模式</h3>
-      <p class="muted">${bm ? '目前暫停營業：貓狗在後台休息、沒有客人，也沒有收入（時間照走，打烊照付薪水）。擺好了記得關掉！' : '按下去貓狗和客人會清場，方便擺家具。建構模式中不會有收入。'}</p>
+      <p class="muted">${bm ? '目前暫停營業：貓狗在後台休息、沒有客人，也沒有收入（時間照走，打烊照付薪水）。擺好了記得關掉！' : '按下去貓狗和客人會清場，方便擺家具、改裝潢。建構模式中不會有收入。'}</p>
       <button class="${bm ? 'primary' : ''} wide" data-buildmode>${bm ? '結束建構，開門營業' : '進入建構模式'}</button></section>
       <section class="card"><h3>擺家具</h3><p class="muted">選一個家具，再點店裡的格子放下。不能把走道堵死、不能擋門口。</p>
+      <div class="seg fstyles">${styleTabs}</div>
+      <p class="muted fsdesc">${fst ? `${G.FURN_STYLES[fst].name}：${G.FURN_STYLES[fst].desc}。功能跟基本款一樣，價格 ×${G.FURN_STYLES[fst].mult}。` : '基本款：最便宜。上面可以切換其他風格（功能一樣、比較貴）。'}</p>
       <div class="bgrid">${btns}</div>
       <div class="brow"><button class="${UI.tool === 'remove' ? 'on' : ''}" data-tool="remove">拆除（退一半錢）</button>
-      <button data-tool="">取消</button></div></section>`;
+      <button data-tool="">取消</button></div></section>
+      <section class="card decocard"><h3>店面裝潢 <span class="cost">免費</span></h3>
+      ${bm ? `<p class="muted">點了店面馬上換，直接看效果。</p>${deco}<div class="brow"><button data-deco="reset:">恢復預設</button></div>` : '<p class="muted">進入「建構模式」才能改地板、牆壁、窗框、走廊和玻璃柵欄。</p>'}</section>`;
   }
   function staffTab() {
     const S = G.S;
@@ -679,6 +689,8 @@
     if ('impok' in d) { importApply(); return; }
     if (d.tab) { UI.tab = d.tab; if (d.tab !== 'build') setTool(null); fireArm = null; resetArm = false; renderPanel(); return; }
     if (d.speed != null) { UI.speed = +d.speed; hud(); return; }
+    if (d.fstyle != null) { UI.fstyle = d.fstyle; if (UI.tool && UI.tool !== 'remove') setTool(null); renderPanel(); return; }
+    if (d.deco) { const [k, v] = d.deco.split(':'); const r = G.sim.setDeco(k, v); if (r === 'ok') save(); else toast(r === 'build' ? '要先進入建構模式' : r); renderPanel(); return; }
     if (d.buildmode != null) { G.sim.setBuild(!G.S.build); renderPanel(); save(); return; }
     if (d.tool != null) { setTool(UI.tool === d.tool ? null : d.tool); return; }
     if (d.role) { G.sim.setRole(+d.id, d.role); renderPanel(); save(); return; }

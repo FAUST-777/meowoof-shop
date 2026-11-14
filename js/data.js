@@ -64,6 +64,36 @@ window.G = window.G || {};
     plant: { name: '盆栽', cost: 25, kind: 'decor', desc: '旁邊一圈等待中的客人耐心掉慢 25%' },
   };
   G.BUILD_ORDER = ['station', 'counter', 'chair', 'bowl', 'tower', 'dogbed', 'plant'];
+  // 第 17 輪：家具風格（功能一樣、樣子不同、比較貴）
+  G.FURN_STYLES = {
+    nordic: { name: '灰黑北歐簡約', short: '北歐', mult: 1.8, desc: '灰黑配淺木，乾淨俐落' },
+    steam: { name: '蒸氣龐克', short: '蒸氣', mult: 2.2, desc: '黃銅、齒輪、鉚釘和深色木頭' },
+    tech: { name: '未來科技', short: '科技', mult: 2.6, desc: '亮白外殼配青色霓虹光條' },
+    royal: { name: '歐洲古典華麗', short: '古典', mult: 3, desc: '紅絲絨、金邊、雕花腳' },
+  };
+  G.FURN_STYLE_ORDER = ['nordic', 'steam', 'tech', 'royal'];
+  G.furnCost = (type, st) => Math.round(G.FURN[type].cost * (st && G.FURN_STYLES[st] ? G.FURN_STYLES[st].mult : 1));
+  // 第 17 輪：店面裝潢（建構模式中可以改，免費）
+  const PAL = (...a) => a.map(([id, name, c, cap]) => ({ id, name, c, cap }));
+  G.DECO = {
+    floorMat: { name: '地板材質', list: PAL(['tile', '方格磁磚'], ['wood', '木地板'], ['marble', '大理石'], ['carpet', '地毯'], ['metal', '金屬板']) },
+    floorCol: { name: '地板顏色', list: PAL(['cream', '奶油', '#f1e2c8'], ['white', '白', '#f2f0ea'], ['gray', '灰', '#a9a9b2'], ['black', '黑', '#44444c'], ['wood', '原木', '#c89a64'],
+      ['walnut', '胡桃', '#7a5236'], ['pink', '粉', '#f3c4d4'], ['blue', '藍', '#a9c8ea'], ['green', '綠', '#b5dcb0'], ['purple', '紫', '#c9b6ec'], ['red', '酒紅', '#9b3040']) },
+    wallMat: { name: '牆壁材質', list: PAL(['paint', '油漆'], ['brick', '磚牆'], ['wood', '木板'], ['stone', '石牆'], ['metal', '金屬板']) },
+    wallCol: { name: '牆壁顏色', list: PAL(['lilac', '淡紫', '#efe6ff', '#9c8ad6'], ['white', '白', '#f6f4ef', '#b8b4ac'], ['cream', '奶油', '#f5e6c8', '#c9a46a'], ['pink', '粉', '#fadbe4', '#d98aa4'],
+      ['mint', '薄荷', '#d6f2e4', '#6fb894'], ['sky', '天藍', '#d7e8fa', '#6f98c8'], ['gray', '灰', '#b9bac0', '#6c6d75'], ['dark', '炭黑', '#4a4a52', '#2a2a30'],
+      ['brick', '磚紅', '#c8664a', '#7d3424'], ['navy', '深藍', '#2f3f6e', '#1b2444'], ['green', '墨綠', '#3f6b52', '#24402f']) },
+    wallPat: { name: '牆壁圖案', list: PAL(['rainbow', '彩虹條'], ['none', '素面'], ['stripe', '直條紋'], ['dots', '圓點'], ['diamond', '菱格'], ['stars', '星星']) },
+    win: { name: '窗框樣式', list: PAL(['cross', '白框十字'], ['grid', '格子窗'], ['arch', '拱形窗'], ['round', '圓舷窗'], ['wide', '黑框全景']) },
+    hallMat: { name: '走廊材質', list: PAL(['tile', '石磚'], ['wood', '木棧道'], ['carpet', '地毯'], ['metal', '金屬網格'], ['cobble', '鵝卵石']) },
+    hallCol: { name: '走廊顏色', list: PAL(['lilac', '灰紫', '#b9b4c9'], ['gray', '灰', '#a4a6ac'], ['sand', '沙色', '#d8c8a4'], ['wood', '原木', '#b98a58'], ['red', '紅', '#b8404c'],
+      ['dark', '炭黑', '#4c4c54'], ['blue', '藍', '#7d9cc8'], ['green', '綠', '#86b47c']) },
+    railCol: { name: '柵欄金屬', list: PAL(['lilac', '淡紫', '#d9cdf5'], ['silver', '銀', '#c8ccd4'], ['gold', '金', '#e3c15a'], ['copper', '銅', '#c07a45'], ['black', '黑', '#3a3a40'], ['white', '白', '#f4f4f4'], ['cyan', '霓虹青', '#3ef0ff']) },
+    glassCol: { name: '玻璃顏色', list: PAL(['ice', '冰藍', '#bee6ff'], ['clear', '透明', '#f2f6fa'], ['tea', '茶色', '#c9a26a'], ['green', '綠', '#9fe0b8'], ['pink', '粉', '#ffb8d4'], ['purple', '紫', '#c8a8ff'], ['smoke', '煙灰', '#7c7f8a']) },
+  };
+  G.DECO_ORDER = [['地板', ['floorMat', 'floorCol']], ['牆壁', ['wallMat', 'wallCol', 'wallPat']], ['窗戶', ['win']], ['走廊', ['hallMat', 'hallCol']], ['玻璃柵欄', ['railCol', 'glassCol']]];
+  G.DECO_DEF = { floorMat: 'tile', floorCol: 'cream', wallMat: 'paint', wallCol: 'lilac', wallPat: 'rainbow', win: 'cross', hallMat: 'tile', hallCol: 'lilac', railCol: 'lilac', glassCol: 'ice' };
+  G.deco = (S, k) => { const L = G.DECO[k].list; return L.find(o => o.id === (S.deco && S.deco[k])) || L.find(o => o.id === G.DECO_DEF[k]); };
   G.FLOOR_REST = 3; // 沒休息家具時趴地上的恢復速度
 
   // 開店預設擺設 [type, x, y]
