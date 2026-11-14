@@ -525,11 +525,18 @@
     return hit;
   }
 
-  // 第 17 輪：店面裝潢（建構模式中才能改、免費）
+  // 第 17 輪：店面裝潢（建構模式中才能改；第 19 輪：每次換收 $5／$10）
   sim.setDeco = function (k, v) {
     if (!S.build) return 'build';
-    if (k === 'reset') { S.deco = Object.assign({}, G.DECO_DEF); return 'ok'; }
+    if (k === 'reset') {
+      if (G.DECO_ORDER.every(([, ks]) => ks.every(q => (S.deco[q] || G.DECO_DEF[q]) === G.DECO_DEF[q]))) return 'same';
+      if (S.money < G.DECO_RESET) return 'money';
+      spend(G.DECO_RESET); S.deco = Object.assign({}, G.DECO_DEF); return 'ok';
+    }
     if (!G.DECO[k] || !G.DECO[k].list.some(o => o.id === v)) return 'none';
+    if ((S.deco[k] || G.DECO_DEF[k]) === v) return 'same';
+    if (S.money < G.DECO[k].cost) return 'money';
+    spend(G.DECO[k].cost);
     S.deco = Object.assign({}, G.DECO_DEF, S.deco, { [k]: v });
     return 'ok';
   };

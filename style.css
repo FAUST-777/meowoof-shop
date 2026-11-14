@@ -374,3 +374,5 @@ table.fin small { color: var(--muted); margin-left: 2px; }
 .decocard .drow > div { display: flex; flex-wrap: wrap; gap: 4px; }
 .decocard .ch { padding: 3px 7px; font-size: 12px; }
 @media (max-width: 820px) { .decocard .ch { min-height: 34px; padding: 4px 9px; font-size: 13px; } }
+/* 第 19 輪：裝潢價格標在每列標題下 */
+.decocard .drow > span small { display: block; color: #b8860b; font-weight: normal; font-size: 11px; }

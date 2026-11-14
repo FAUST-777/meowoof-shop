@@ -73,7 +73,7 @@ window.G = window.G || {};
   };
   G.FURN_STYLE_ORDER = ['nordic', 'steam', 'tech', 'royal'];
   G.furnCost = (type, st) => Math.round(G.FURN[type].cost * (st && G.FURN_STYLES[st] ? G.FURN_STYLES[st].mult : 1));
-  // 第 17 輪：店面裝潢（建構模式中可以改，免費）
+  // 第 17 輪：店面裝潢（建構模式中可以改；第 19 輪起每次換收一點錢）
   const PAL = (...a) => a.map(([id, name, c, cap]) => ({ id, name, c, cap }));
   G.DECO = {
     floorMat: { name: '地板材質', list: PAL(['tile', '方格磁磚'], ['wood', '木地板'], ['marble', '大理石'], ['carpet', '地毯'], ['metal', '金屬板']) },
@@ -91,6 +91,10 @@ window.G = window.G || {};
     railCol: { name: '柵欄金屬', list: PAL(['lilac', '淡紫', '#d9cdf5'], ['silver', '銀', '#c8ccd4'], ['gold', '金', '#e3c15a'], ['copper', '銅', '#c07a45'], ['black', '黑', '#3a3a40'], ['white', '白', '#f4f4f4'], ['cyan', '霓虹青', '#3ef0ff']) },
     glassCol: { name: '玻璃顏色', list: PAL(['ice', '冰藍', '#bee6ff'], ['clear', '透明', '#f2f6fa'], ['tea', '茶色', '#c9a26a'], ['green', '綠', '#9fe0b8'], ['pink', '粉', '#ffb8d4'], ['purple', '紫', '#c8a8ff'], ['smoke', '煙灰', '#7c7f8a']) },
   };
+  // 第 19 輪：改裝潢要收一點錢（顏色 $5、材質／樣式／圖案 $10、恢復預設 $10）
+  ['floorMat', 'wallMat', 'wallPat', 'win', 'hallMat'].forEach(k => { G.DECO[k].cost = 10; });
+  ['floorCol', 'wallCol', 'hallCol', 'railCol', 'glassCol'].forEach(k => { G.DECO[k].cost = 5; });
+  G.DECO_RESET = 10;
   G.DECO_ORDER = [['地板', ['floorMat', 'floorCol']], ['牆壁', ['wallMat', 'wallCol', 'wallPat']], ['窗戶', ['win']], ['走廊', ['hallMat', 'hallCol']], ['玻璃柵欄', ['railCol', 'glassCol']]];
   G.DECO_DEF = { floorMat: 'tile', floorCol: 'cream', wallMat: 'paint', wallCol: 'lilac', wallPat: 'rainbow', win: 'cross', hallMat: 'tile', hallCol: 'lilac', railCol: 'lilac', glassCol: 'ice' };
   G.deco = (S, k) => { const L = G.DECO[k].list; return L.find(o => o.id === (S.deco && S.deco[k])) || L.find(o => o.id === G.DECO_DEF[k]); };

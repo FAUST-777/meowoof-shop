@@ -232,7 +232,7 @@
     const bm = !!G.S.build;
     const S = G.S, deco = G.DECO_ORDER.map(([title, keys]) => `<div class="dgroup"><h4>${title}</h4>${keys.map(k => {
       const D2 = G.DECO[k], cur = G.deco(S, k).id;
-      return `<div class="drow"><span>${D2.name.replace(title, '') || D2.name}</span><div>${D2.list.map(o => `<button class="ch ${o.id === cur ? 'on' : ''}" data-deco="${k}:${o.id}">${o.c ? `<i style="background:${o.c}"></i>` : ''}${o.name}</button>`).join('')}</div></div>`;
+      return `<div class="drow"><span>${D2.name.replace(title, '') || D2.name}<small>$${D2.cost}</small></span><div>${D2.list.map(o => `<button class="ch ${o.id === cur ? 'on' : ''}" data-deco="${k}:${o.id}">${o.c ? `<i style="background:${o.c}"></i>` : ''}${o.name}</button>`).join('')}</div></div>`;
     }).join('')}</div>`).join('');
     return `<section class="card buildmode ${bm ? 'on' : ''}"><h3>建構模式</h3>
       <p class="muted">${bm ? '目前暫停營業：貓狗在後台休息、沒有客人，也沒有收入（時間照走，打烊照付薪水）。擺好了記得關掉！' : '按下去貓狗和客人會清場，方便擺家具、改裝潢。建構模式中不會有收入。'}</p>
@@ -243,8 +243,8 @@
       <div class="bgrid">${btns}</div>
       <div class="brow"><button class="${UI.tool === 'remove' ? 'on' : ''}" data-tool="remove">拆除（退一半錢）</button>
       <button data-tool="">取消</button></div></section>
-      <section class="card decocard"><h3>店面裝潢 <span class="cost">免費</span></h3>
-      ${bm ? `<p class="muted">點了店面馬上換，直接看效果。</p>${deco}<div class="brow"><button data-deco="reset:">恢復預設</button></div>` : '<p class="muted">進入「建構模式」才能改地板、牆壁、窗框、走廊和玻璃柵欄。</p>'}</section>`;
+      <section class="card decocard"><h3>店面裝潢 <span class="cost">顏色 $5・其他 $10</span></h3>
+      ${bm ? `<p class="muted">點一下就換（扣錢），店面直接看效果。點目前已選的不會扣錢。</p>${deco}<div class="brow"><button data-deco="reset:">恢復預設 $${G.DECO_RESET}</button></div>` : '<p class="muted">進入「建構模式」才能改地板、牆壁、窗框、走廊和玻璃柵欄。</p>'}</section>`;
   }
   function staffTab() {
     const S = G.S;
@@ -690,7 +690,7 @@
     if (d.tab) { UI.tab = d.tab; if (d.tab !== 'build') setTool(null); fireArm = null; resetArm = false; renderPanel(); return; }
     if (d.speed != null) { UI.speed = +d.speed; hud(); return; }
     if (d.fstyle != null) { UI.fstyle = d.fstyle; if (UI.tool && UI.tool !== 'remove') setTool(null); renderPanel(); return; }
-    if (d.deco) { const [k, v] = d.deco.split(':'); const r = G.sim.setDeco(k, v); if (r === 'ok') save(); else toast(r === 'build' ? '要先進入建構模式' : r); renderPanel(); return; }
+    if (d.deco) { const [k, v] = d.deco.split(':'); const r = G.sim.setDeco(k, v); if (r === 'ok') { save(); toast(k === 'reset' ? `恢復預設 -$${G.DECO_RESET}` : `${G.DECO[k].name}換好了 -$${G.DECO[k].cost}`); } else if (r !== 'same') toast(r === 'build' ? '要先進入建構模式' : MSG[r] || r); renderPanel(); return; }
     if (d.buildmode != null) { G.sim.setBuild(!G.S.build); renderPanel(); save(); return; }
     if (d.tool != null) { setTool(UI.tool === d.tool ? null : d.tool); return; }
     if (d.role) { G.sim.setRole(+d.id, d.role); renderPanel(); save(); return; }
