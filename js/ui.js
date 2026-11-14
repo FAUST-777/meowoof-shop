@@ -226,7 +226,11 @@
       const f = G.FURN[t];
       return `<button class="bitem ${UI.tool === t ? 'on' : ''}" data-tool="${t}"><img class="pxi" src="${D.furnIcon(t)}" alt=""><b>${f.name}</b><span>$${f.cost}</span><small>${f.desc}</small></button>`;
     }).join('');
-    return `<section class="card"><h3>擺家具</h3><p class="muted">選一個家具，再點店裡的格子放下。不能把走道堵死、不能擋門口。</p>
+    const bm = !!G.S.build;
+    return `<section class="card buildmode ${bm ? 'on' : ''}"><h3>建構模式</h3>
+      <p class="muted">${bm ? '目前暫停營業：貓狗在後台休息、沒有客人，也沒有收入（時間照走，打烊照付薪水）。擺好了記得關掉！' : '按下去貓狗和客人會清場，方便擺家具。建構模式中不會有收入。'}</p>
+      <button class="${bm ? 'primary' : ''} wide" data-buildmode>${bm ? '結束建構，開門營業' : '進入建構模式'}</button></section>
+      <section class="card"><h3>擺家具</h3><p class="muted">選一個家具，再點店裡的格子放下。不能把走道堵死、不能擋門口。</p>
       <div class="bgrid">${btns}</div>
       <div class="brow"><button class="${UI.tool === 'remove' ? 'on' : ''}" data-tool="remove">拆除（退一半錢）</button>
       <button data-tool="">取消</button></div></section>`;
@@ -661,6 +665,7 @@
     if ('impok' in d) { importApply(); return; }
     if (d.tab) { UI.tab = d.tab; if (d.tab !== 'build') setTool(null); fireArm = null; resetArm = false; renderPanel(); return; }
     if (d.speed != null) { UI.speed = +d.speed; hud(); return; }
+    if (d.buildmode != null) { G.sim.setBuild(!G.S.build); renderPanel(); save(); return; }
     if (d.tool != null) { setTool(UI.tool === d.tool ? null : d.tool); return; }
     if (d.role) { G.sim.setRole(+d.id, d.role); renderPanel(); save(); return; }
     if (d.fire) {

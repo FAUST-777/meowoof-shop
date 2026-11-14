@@ -616,13 +616,14 @@
     if (hv && hv.ok && hv.type && hv.type !== 'remove') list.push({ k: hv.x + hv.y, d: () => { ctx.globalAlpha = 0.6; const [x, y] = P(hv.x, hv.y, 0); blit(furnSprite(hv.type), x - FAX, y - FAY); ctx.globalAlpha = 1; } });
     for (let i = 0; i < G.COLS; i++) if (i !== G.DOOR.x) list.push({ k: i + G.ROWS - 0.45, d: () => { const [x, y] = P(i, G.ROWS, 0); blit(glassSprite('y'), x - 24, y - 26); } });
     for (let i = 0; i < G.ROWS; i++) list.push({ k: G.COLS + i - 0.45, d: () => { const [x, y] = P(G.COLS, i, 0); blit(glassSprite('x'), x - 24, y - 26); } });
-    S.pets.forEach(p => list.push({ k: p.x + p.y + 0.02, d: () => {
+    const crowd = !S.build;   // 建構模式：不畫貓狗客人
+    if (crowd) S.pets.forEach(p => list.push({ k: p.x + p.y + 0.02, d: () => {
       const [x, y] = feet(p), m = petMode(p), fr = PET_FR[m];
       ctx.globalAlpha = 0.22; blit(shadowSprite(12), x - 7, y); ctx.globalAlpha = 1;
       if (G.UI && G.UI.sel === p.id) blit(ringSprite(), x - 13, y - 4);
       blit(petSprite(p, m, Math.floor(p.anim / fr[0]) % 4), x - SAX, y - PET_UP - SAY, (p.face || 1) < 0);
     } }));
-    S.custs.forEach(c => list.push({ k: c.x + c.y + 0.01, d: () => {
+    if (crowd) S.custs.forEach(c => list.push({ k: c.x + c.y + 0.01, d: () => {
       const [x, y] = feet(c), m = custMode(c), fr = CUST_FR[m];
       ctx.globalAlpha = 0.22; blit(shadowSprite(10), x - 6, y); ctx.globalAlpha = 1;
       blit(custSprite(c, m, fr ? Math.floor(c.anim / fr[0]) % 4 : 0), x - SAX, y - CUST_UP - SAY, (c.face || 1) < 0);
@@ -630,7 +631,7 @@
     list.sort((a, b) => a.k - b.k).forEach(e => e.d());
 
     // 狀態條與圖示
-    S.pets.forEach(p => {
+    if (crowd) S.pets.forEach(p => {
       const [x, y0] = feet(p), y = y0 - PET_UP;
       bar(x, y - 17, 12, p.fatigue / G.TIRED, fatColor(p.fatigue / G.TIRED));
       const m = petMode(p);
@@ -675,6 +676,12 @@
       }
       vctx.restore();
     });
+    if (S.build) {   // 建構模式橫幅
+      const bw = 150 * K, bh = 16 * K, bx = (AW * K - bw) / 2, by = 5 * K;
+      vctx.fillStyle = 'rgba(40,30,70,0.82)'; vctx.fillRect(bx, by, bw, bh);
+      vctx.font = `bold ${R(9 * K)}px ${FONT}`; vctx.textAlign = 'center'; vctx.textBaseline = 'middle';
+      vctx.fillStyle = '#ffd36b'; vctx.fillText('建構模式・暫停營業', AW * K / 2, by + bh / 2 + K * 0.5);
+    }
   };
 
   // ================= 世界地圖（第 8 輪）=================
@@ -922,6 +929,7 @@
   D.pickPetAt = function (clientX, clientY) {
     const r = cv.getBoundingClientRect(), mx = (clientX - r.left) * AW / r.width, my = (clientY - r.top) * AH / r.height;
     let best = null, bd = T * 0.6;
+    if (G.S.build) return null;
     G.S.pets.forEach(p => { const [x, y] = feet(p); const d = Math.hypot(x - mx, y - PET_UP - 6 - my); if (d < bd) { bd = d; best = p; } });
     return best;
   };

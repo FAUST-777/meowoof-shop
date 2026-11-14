@@ -196,7 +196,7 @@
   sim.load = function (data) {
     S = Object.assign({ cand: [], hist: [] }, data);
     S.stats = Object.assign(newStats(), data.stats); S.total = Object.assign(newTotal(), data.total);
-    S.custs = []; S.paused = false;
+    S.custs = []; S.paused = false; S.build = false;
     S.furn.forEach(f => { f.pet = null; f.cust = null; if (f.type === 'counter') f.queue = []; });
     S.pets.forEach(initPet);
     ensureWorld();
@@ -523,9 +523,25 @@
     return hit;
   }
 
+  // 第 14 輪：建構模式——貓狗、客人清場（貓狗在後台趴著休息），不接客、沒有營收；時間照走，打烊照付薪水
+  sim.setBuild = function (on) {
+    on = !!on;
+    if (!!S.build === on) return;
+    S.build = on;
+    S.custs = [];
+    S.furn.forEach(f => { f.pet = null; f.cust = null; if (f.type === 'counter') f.queue = []; });
+    S.pets.forEach(initPet);
+    G.FX.length = 0;
+    if (!on) S.spawnT = 1.5;
+  };
   sim.step = function (dt) {
     if (!S || S.paused) return;
     S.t += dt;
+    if (S.build) {
+      S.pets.forEach(p => { p.fatigue = Math.max(0, p.fatigue - G.FLOOR_REST * dt); });
+      if (S.t >= G.DAY_LEN) endDay();
+      return;
+    }
     S.spawnT -= dt;
     if (S.spawnT <= 0) { S.spawnT = spawnInterval(); if (S.custs.length < custCap()) spawnCust(); }
     S.pets.forEach(p => petUpdate(p, dt));
@@ -727,6 +743,7 @@
   // 店長提醒
   sim.warnings = function () {
     const w = [], has = t => S.furn.some(f => f.type === t);
+    if (S.build) w.push('建構模式中：暫停營業，沒有收入（到「建構」關掉就恢復）');
     const cats = S.pets.some(p => p.species === 'cat'), dogs = S.pets.some(p => p.species === 'dog');
     if (!has('station')) w.push('沒有吸貓擼狗台，客人沒地方摸');
     if (!has('counter')) w.push('沒有結帳櫃檯，客人沒辦法付錢');
