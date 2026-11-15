@@ -366,3 +366,8 @@
 **驗證**：puppeteer 手機 390×844：建造分頁店面黏在最上（top 0）、分頁列在它下面；牆色／牆材／窗框扣 1＋5＋3；選蒸氣吸貓擼狗台自動預覽→放這裡 -$264→自動預覽下一格；點格子預覽→同格再點放下盆栽 -$25；拆除先確認再退 $12；切回店況分頁不再懸浮。第 14～19 輪測試重跑全過；無 page error。
 
 **上版**：合進 main。
+
+## 第 21 輪：加上 Vercel Web Analytics（2026-11-15，分支 claude/analytics）
+**需求**：「Vercel Web Analytics 可以，四款遊戲都幫我加上」
+**做法**：index.html `<head>` 加 Vercel Web Analytics；只在 `*.vercel.app` 才載入 `/_vercel/insights/script.js`，本機開檔案不會有 404／console error。Vercel 後台該專案要按 Analytics → Enable 才會開始收資料。
+**驗證**：puppeteer 本機載入：`window.va` 存在、未載入 insights 腳本，無 page error／console error。
