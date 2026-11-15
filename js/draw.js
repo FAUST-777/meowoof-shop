@@ -806,6 +806,7 @@
   const onFurn = a => !a.moving && G.sim.furnAt(Math.round(a.x), Math.round(a.y));
   const zOf = a => { const f = onFurn(a); return f ? FURN_Z[f.type] || 0 : 0; };
   const feet = a => at(a.x, a.y, zOf(a));
+  D.artPos = a => { const [x, y] = feet(a); return [x / AW, (y - 10) / AH]; };   // 第 23 輪：試營運鏡頭跟拍
   const PET_UP = R(T * 0.12), CUST_UP = R(T * 0.2);
 
   function blit(img, x, y, flip) {

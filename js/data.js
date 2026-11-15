@@ -21,6 +21,9 @@ window.G = window.G || {};
   G.DOOR = { x: 5, y: 8 }; // 門口那格（不能放家具）
   G.DAY_LEN = 90;        // 一天幾秒（1 倍速）
   G.START_MONEY = 600;
+  // 第 23 輪：新店試營運（只開新遊戲；舊存檔不受影響）
+  // 階段 1：只有店況／建造，客人一次兩組、鏡頭跟著客人；賺到 earn → 階段 2：建造亮紅點；點過建造 → 階段 3：開放員工／招募；招募一次 → 全部開放
+  G.TUT = { batch: 2, gap: 2.5, rest: 1.5, earn: 150, zoom: 1.9, zoomM: 1.45 };   // zoomM：手機鏡頭（畫面本來就比較大）
   G.MAX_STAFF = 16;      // 第 13 輪：12 → 16
   G.MAX_CUSTS = 18;
   G.REROLL_COST = 30;

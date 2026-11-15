@@ -9,7 +9,7 @@
   try { Object.assign(G.settings, JSON.parse(localStorage.getItem(SET_KEY) || '{}')); } catch (e) { /* 略 */ }
   const saveSettings = () => { try { localStorage.setItem(SET_KEY, JSON.stringify(G.settings)); } catch (e) { /* 略 */ } if (G.BGM) G.BGM.update(); };
   let layoutMap = false;
-  let modalOpen = false, fireArm = null, resetArm = false, toastT = null, BP = null;
+  let modalOpen = false, fireArm = null, resetArm = false, hardArm = false, toastT = null, BP = null;
   const ic = (name, s) => `<img class="pxi" src="${D.iconURL(name, s || 2)}" alt="">`;
   const money = v => (v < 0 ? '-$' : '$') + Math.abs(v);
   const sgn = v => (v > 0 ? '+$' + v : v < 0 ? '-$' + -v : '$0');
@@ -94,12 +94,57 @@
       ${G.DONATE_URL ? `<h3>支持作者</h3><p class="muted">喜歡這款遊戲的話，請作者喝一杯養樂多，繼續開發新內容！</p>
         <a class="donate" href="${G.DONATE_URL}" target="_blank" rel="noopener noreferrer">PayPal 斗內作者</a>${G.OTHER_GAMES}` : ''}
       <h3>存檔</h3><p class="muted">存檔放在這台裝置的瀏覽器裡。要換手機或電腦玩，先在這裡匯出，再到另一台匯入。</p>
-      ${saveBox()}`);
+      ${saveBox()}
+      <h3>重置遊戲</h3><p class="muted">清掉這台裝置的遊戲紀錄，從選陣營重新開始（無法復原，要留的話先匯出存檔）。</p>
+      <div class="brow"><button class="danger" data-hardreset>重置遊戲紀錄</button></div>`);
   }
 
   function toast(msg) {
     const el = $('#toast'); el.textContent = msg; el.hidden = false;
     clearTimeout(toastT); toastT = setTimeout(() => { el.hidden = true; }, 2200);
+  }
+
+  // ---------------- 第 23 輪：試營運（功能逐步開放＋鏡頭跟拍客人） ----------------
+  const TUT_LOCK = { 1: ['staff', 'hire', 'fin', 'map', 'mkt', 'mod'], 2: ['staff', 'hire', 'fin', 'map', 'mkt', 'mod'], 3: ['fin', 'map', 'mkt', 'mod'] };
+  const tutLocked = k => !!(G.S && G.S.tut && TUT_LOCK[G.S.tut].includes(k));
+  function tutHud() {
+    const S = G.S, tut = S && S.tut;
+    document.querySelectorAll('.tabs [data-tab], .views [data-view]').forEach(b => {
+      const k = b.dataset.tab || b.dataset.view, lk = tutLocked(k);
+      if (b.disabled !== lk) { b.disabled = lk; b.classList.toggle('locked', lk); b.title = lk ? '試營運中，之後開放' : ''; }
+      const dot = (tut === 2 && k === 'build') || (tut === 3 && k === 'hire');
+      if (b.classList.contains('dot') !== dot) b.classList.toggle('dot', dot);
+    });
+  }
+  const CAM = { z: 1, x: 0.5, y: 0.5, id: null };
+  const CAM_TXT = {
+    enter: '剛進門，在找有貓狗的吸貓擼狗台', wait: '在看哪裡有空位', toChair: '台子都有人，先去等待椅坐', chair: '坐在等待椅上等空台子（耐心會慢慢掉）',
+    toStation: '走去吸貓擼狗台', atStation: '在台子前等貓狗就位', petting: '摸摸中！粉紅條滿了就滿意', seekCounter: '摸夠了，找櫃檯結帳',
+    queue: '在櫃檯排隊結帳', paying: '結帳中', leave: '付完錢，開心回家',
+  };
+  function cam(dt) {
+    const S = G.S, cv = $('#cv'), tip = $('#camTip');
+    const on = !!(S && S.tut === 1 && UI.view === 'shop' && !S.build);
+    let tz = 1, tx = 0.5, ty = 0.5, txt = '';
+    if (on) {
+      const act = c => c.state !== 'leave';
+      let c = S.custs.find(q => q.id === CAM.id && act(q)) || S.custs.find(act) || S.custs.find(q => q.id === CAM.id);
+      if (c) {
+        CAM.id = c.id; const p = D.artPos(c); tz = $('#stage').classList.contains('mobile') ? G.TUT.zoomM : G.TUT.zoom; tx = p[0]; ty = p[1];
+        txt = `👀 跟著客人：${c.state === 'leave' && c.angry ? '等太久，生氣走了（評價下降）' : CAM_TXT[c.state] || ''}`;
+      } else txt = '⏳ 下一批客人快到了…';
+    }
+    const k = 1 - Math.exp(-dt * 3);
+    CAM.z += (tz - CAM.z) * k; CAM.x += (tx - CAM.x) * k; CAM.y += (ty - CAM.y) * k;
+    if (!on && Math.abs(CAM.z - 1) < 0.003) { CAM.z = 1; CAM.x = CAM.y = 0.5; if (cv.style.transform) { cv.style.transform = ''; $('#board').classList.remove('cam'); } }
+    else {
+      const W = cv.offsetWidth, H = cv.offsetHeight, z = CAM.z;
+      const ox = Math.min(0, Math.max(W - W * z, W / 2 - CAM.x * W * z)), oy = Math.min(0, Math.max(H - H * z, H / 2 - CAM.y * H * z));
+      cv.style.transform = `translate(${ox.toFixed(1)}px,${oy.toFixed(1)}px) scale(${z.toFixed(3)})`;
+      $('#board').classList.add('cam');
+    }
+    if (tip.hidden !== !txt) tip.hidden = !txt;
+    if (txt && tip.textContent !== txt) tip.textContent = txt;
   }
 
   // ---------------- 開店畫面 ----------------
@@ -152,6 +197,7 @@
     document.querySelectorAll('[data-speed]').forEach(b => b.classList.toggle('on', +b.dataset.speed === UI.speed));
     const v = ['shop', 'mkt', 'mod'].includes(UI.view) ? UI.view : 'map';
     document.querySelectorAll('[data-view]').forEach(b => b.classList.toggle('on', b.dataset.view === v));
+    tutHud();
   }
   function corners() {
     if (!G.S) return;
@@ -203,7 +249,8 @@
   // ---------------- 店面分頁 ----------------
   function shopTab() {
     const f = G.FACTIONS[G.S.faction];
-    return `<section class="card"><h3>店長提醒</h3><ul class="warns" id="warns"></ul></section>
+    const tut = G.S.tut, tutCard = !tut ? '' : `<section class="card tutcard"><h3>🔰 新店試營運</h3><p id="tutMsg">${tutMsg()}</p></section>`;
+    return `${tutCard}<section class="card"><h3>店長提醒</h3><ul class="warns" id="warns"></ul></section>
       <section class="card"><h3>怎麼玩</h3><ul class="how">
         <li>客人進門 → 找有貓狗的<b>吸貓擼狗台</b>摸摸 → 滿意度滿了去<b>櫃檯</b>結帳。</li>
         <li>沒台子時客人會坐<b>等待椅</b>，耐心沒了就生氣離開、扣評價。</li>
@@ -215,7 +262,15 @@
       <section class="card"><h3>${ic(FICON[G.S.faction])} ${f.name}</h3><p class="muted">${f.desc}</p>
         <button class="danger" data-reset>${resetArm ? '確定要重新開店？（存檔會清掉）' : '重新開店'}</button></section>`;
   }
+  function tutMsg() {
+    const t = G.S.tut;
+    if (t === 1) return `客人一次只來兩組，鏡頭會跟著客人，看看他們怎麼摸貓狗、怎麼結帳。<br>賺到 <b>$${G.TUT.earn}</b> 就開放更多功能（已賺 <b>$${Math.min(G.TUT.earn, G.S.total.income)}</b>）。`;
+    if (t === 2) return '試營運成功！客人會正常上門了。點一下閃爍的「<b>建造</b>」看看能擺什麼。';
+    if (t === 3) return '「員工」「招募」開放了！到「<b>招募</b>」請一位新夥伴，就會開放全部功能。';
+    return '';
+  }
   function updShop() {
+    const tm = $('#tutMsg'); if (tm) { const h = tutMsg(); if (tm.innerHTML !== h) tm.innerHTML = h; }
     const w = G.sim.warnings(), el = $('#warns');
     if (el) {
       const html = w.length ? w.map(x => `<li>${x}</li>`).join('') : '<li class="ok">一切順利！</li>';
@@ -726,7 +781,7 @@
     if (d.faction) {
       const nm = (($('#ownerName') || {}).value || '').trim().slice(0, G.OWNER_MAX) || '店長';
       UI.noSave = false; G.sim.newGame(d.faction, nm); setBrand(); closeModal(); UI.speed = 1; UI.view = 'shop'; UI.tab = 'shop'; UI.sel = null; UI.rival = null; BP = null; setTool(null); renderPanel(); save(); return; }
-    if (d.view) { setView(d.view); return; }
+    if (d.view) { if (tutLocked(d.view)) return; setView(d.view); return; }
     if (d.zoom) {
       const z = Math.min(3, Math.max(0, (G.settings.zoomLv || 0) + +d.zoom));
       G.settings.zoomLv = z; saveSettings(); fitStage(); toast(z ? `畫面放大 ${z} 級（左右滑動看全店）` : '畫面恢復原尺寸'); return;
@@ -740,6 +795,8 @@
     if ('savecopy' in d) { saveCopy(); return; }
     if ('saveread' in d) { importCheck($('#saveImp').value); return; }
     if ('impok' in d) { importApply(); return; }
+    if (d.tab && tutLocked(d.tab)) return;
+    if (d.tab === 'build' && G.S.tut === 2) { G.sim.setTut(3); save(); }
     if (d.tab) { UI.tab = d.tab; if (d.tab !== 'build') setTool(null); fireArm = null; resetArm = false; renderPanel(); return; }
     if (d.speed != null) { UI.speed = +d.speed; hud(); return; }
     if (d.fstyle != null) { UI.fstyle = d.fstyle; if (UI.tool && UI.tool !== 'remove') setTool(null); renderPanel(); return; }
@@ -760,6 +817,12 @@
       renderPanel(); return;
     }
     if ('reroll' in d) { const r = G.sim.reroll(); if (r !== 'ok') toast(MSG[r]); renderPanel(); return; }
+    if ('hardreset' in d) {
+      if (hardArm) { hardArm = false; UI.noSave = true; try { localStorage.removeItem(SAVE_KEY); } catch (err) { /* 略 */ } showStart(); return; }
+      hardArm = true; b.textContent = '再按一次確定重置（無法復原）';
+      setTimeout(() => { hardArm = false; const b = $('[data-hardreset]'); if (b) b.textContent = '重置遊戲紀錄'; }, 3000);
+      return;
+    }
     if ('reset' in d) {
       if (resetArm) { resetArm = false; UI.noSave = true; try { localStorage.removeItem(SAVE_KEY); } catch (err) { /* 略 */ } showStart(); }
       else { resetArm = true; setTimeout(() => { resetArm = false; if (UI.tab === 'shop') renderPanel(); }, 3000); }
@@ -910,7 +973,7 @@
       else if (UI.view === 'prep') D.renderBattle(now, prepScene());
       else if (BP) { stepBattle(dt); D.renderBattle(now, battleScene()); }
     }
-    hud();
+    hud(); cam(dt);
     dynT += dt; saveT += dt;
     if (dynT > 0.3 && G.S) { dynT = 0; dynUpdate(); }
     if (saveT > 5) { saveT = 0; save(); }
@@ -942,6 +1005,11 @@
     });
     window.addEventListener('beforeunload', save);
     document.addEventListener('visibilitychange', () => { if (document.hidden) save(); });
+    // 第 23 輪：試營運階段變化
+    G.on('tut', n => {
+      toast(n === 2 ? '🎉 試營運成功！點「建造」看看' : n === 3 ? '「員工」「招募」開放了！' : '🎉 全部功能開放：收購戰鬥、行銷投放、貓狗改造、財報');
+      save(); renderPanel();
+    });
     // 打烊：不跳視窗，直接記進財報
     G.on('dayEnd', rec => {
       save();

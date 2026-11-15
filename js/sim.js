@@ -172,7 +172,7 @@
   sim.newGame = function (faction, owner) {
     S = {
       v: 1, faction, owner: owner || '', freeRolls: 1, money: G.START_MONEY, day: 1, t: 0, rep: 2.5, furn: [], pets: [], custs: [], cand: [],
-      nextId: 1, spawnT: 1.5, stats: newStats(), total: newTotal(), hist: [], paused: false, deco: Object.assign({}, G.DECO_DEF),
+      tut: 1, tutQ: 0, nextId: 1, spawnT: 1.5, stats: newStats(), total: newTotal(), hist: [], paused: false, deco: Object.assign({}, G.DECO_DEF),
     };
     G.START_LAYOUT[faction].forEach(([type, x, y]) => addFurn(type, x, y));
     rebuildGrid();
@@ -197,7 +197,7 @@
   sim.load = function (data) {
     S = Object.assign({ cand: [], hist: [] }, data);
     S.stats = Object.assign(newStats(), data.stats); S.total = Object.assign(newTotal(), data.total);
-    S.custs = []; S.paused = false; S.build = false;
+    S.custs = []; S.paused = false; S.build = false; S.tutQ = 0;
     S.deco = Object.assign({}, G.DECO_DEF, data.deco);
     S.furn.forEach(f => { f.pet = null; f.cust = null; if (f.type === 'counter') f.queue = []; });
     S.pets.forEach(initPet);
@@ -395,6 +395,7 @@
     const price = Math.round(G.BASE_PRICE * q * (sb.trait === 'charm' ? 1.2 : 1) * (1 + sim.adFx().spend));
     S.money += price; S.stats.income += price; S.stats.served++;
     S.total.served++; S.total.income += price;
+    if (S.tut === 1 && S.total.income >= G.TUT.earn) sim.setTut(2);
     const stars = q >= 1.3 ? 5 : q >= 1.1 ? 4 : q >= 0.9 ? 3 : q >= 0.75 ? 2 : 1;
     S.rep = clamp(S.rep + (stars - S.rep) * 0.05, 0.5, 5);
     fx(c.x, c.y - 0.3, '+$' + price, '#ffd34d', true);
@@ -551,6 +552,13 @@
     G.FX.length = 0;
     if (!on) S.spawnT = 1.5;
   };
+  // 第 23 輪：試營運——客人一次只來兩組，兩組都走了才來下一批
+  function tutSpawn(dt) {
+    if (!S.custs.length && !S.tutQ) { S.tutQ = G.TUT.batch; S.spawnT = G.TUT.rest; }
+    S.spawnT -= dt;
+    if (S.tutQ > 0 && S.spawnT <= 0) { spawnCust(); S.tutQ--; S.spawnT = G.TUT.gap; }
+  }
+  sim.setTut = function (n) { if (S.tut === n) return; S.tut = n; S.tutQ = 0; G.emit('tut', n); };
   sim.step = function (dt) {
     if (!S || S.paused) return;
     S.t += dt;
@@ -559,8 +567,8 @@
       if (S.t >= G.DAY_LEN) endDay();
       return;
     }
-    S.spawnT -= dt;
-    if (S.spawnT <= 0) { S.spawnT = spawnInterval(); if (S.custs.length < custCap()) spawnCust(); }
+    if (S.tut === 1) tutSpawn(dt);
+    else { S.spawnT -= dt; if (S.spawnT <= 0) { S.spawnT = spawnInterval(); if (S.custs.length < custCap()) spawnCust(); } }
     S.pets.forEach(p => petUpdate(p, dt));
     S.custs.forEach(c => custUpdate(c, dt));
     S.custs = S.custs.filter(c => !c.gone);
@@ -622,6 +630,7 @@
     c.id = S.nextId++;
     S.pets.push(initPet(c));
     S.cand.splice(i, 1);
+    if (S.tut === 3) sim.setTut(0);
     return 'ok';
   };
   sim.fire = function (id) {
