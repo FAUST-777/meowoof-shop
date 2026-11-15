@@ -391,3 +391,10 @@ table.fin small { color: var(--muted); margin-left: 2px; }
   #placebar span { flex: 1 0 100%; white-space: normal; font-size: 12px; line-height: 1.3; }
   #placebar button { flex: 1; }
 }
+
+/* 作者其他遊戲 */
+.ogames { margin-top: 10px; }
+.ogames .oglabel { font-weight: bold; font-size: 13px; margin-bottom: 6px; }
+.ogames .oglist { display: flex; flex-wrap: wrap; gap: 6px; }
+.ogames a.oglink { display: inline-block; padding: 5px 10px; border-radius: 6px; background: rgba(127,127,127,.18); border: 1px solid rgba(127,127,127,.45); color: inherit; text-decoration: none; font-size: 13px; }
+.ogames a.oglink:hover { background: rgba(127,127,127,.32); }

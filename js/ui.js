@@ -92,7 +92,7 @@
       <div class="vol"><span>音量</span><input type="range" id="bgmVol" min="0" max="100" value="${st.bgmVol}"><b id="bgmVolN">${st.bgmVol}</b></div>
       <p class="muted">原創 8-bit 配樂，店面、世界地圖、戰鬥各一首。手機要先點一下畫面才會出聲。</p>
       ${G.DONATE_URL ? `<h3>支持作者</h3><p class="muted">喜歡這款遊戲的話，請作者喝一杯養樂多，繼續開發新內容！</p>
-        <a class="donate" href="${G.DONATE_URL}" target="_blank" rel="noopener noreferrer">PayPal 斗內作者</a>` : ''}
+        <a class="donate" href="${G.DONATE_URL}" target="_blank" rel="noopener noreferrer">PayPal 斗內作者</a>${G.OTHER_GAMES}` : ''}
       <h3>存檔</h3><p class="muted">存檔放在這台裝置的瀏覽器裡。要換手機或電腦玩，先在這裡匯出，再到另一台匯入。</p>
       ${saveBox()}`);
   }
@@ -954,7 +954,7 @@
       if (!G.DONATE_URL || !G.S) return;
       modal(`<div class="mhead"><h2>支持作者</h2><button class="sm" data-closemodal>關閉</button></div>
         <p>喜歡這款遊戲的話，請作者喝一杯養樂多，繼續支持創作開發！</p>
-        <a class="donate" href="${G.DONATE_URL}" target="_blank" rel="noopener noreferrer">PayPal 斗內作者</a>`);
+        <a class="donate" href="${G.DONATE_URL}" target="_blank" rel="noopener noreferrer">PayPal 斗內作者</a>${G.OTHER_GAMES}`);
     });
     $('#hCoin').src = D.iconURL('coin', 2); $('#hStar').src = D.iconURL('star', 2);
     applyCg();
