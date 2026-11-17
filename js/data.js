@@ -31,7 +31,7 @@ window.G = window.G || {};
   G.OWNER_MAX = 8;
   G.shopTitle = S => (S && S.owner ? `${S.owner} 的吸貓擼狗店` : '喵汪星人吸貓擼狗店');
   G.DONATE_URL = 'https://www.paypal.com/paypalme/doge9687';
-  G.OTHER_GAMES = '<div class="ogames"><div class="oglabel">🎮 作者其他遊戲</div><div class="oglist"><a class="oglink" href="https://sky-rift-idle.vercel.app" target="_blank" rel="noopener noreferrer">☁️ 天空裂洞物語</a><a class="oglink" href="https://zombie-king.vercel.app" target="_blank" rel="noopener noreferrer">🧟 殭屍之王</a><a class="oglink" href="https://maldives-before-i-die.vercel.app" target="_blank" rel="noopener noreferrer">🏝️ 死前去一趟馬爾地夫</a></div></div>';   // 作者其他遊戲（設定＋點店名的斗內視窗）   // 斗內連結（清空＝隱藏斗內區，上架商店版用）
+  G.OTHER_GAMES = '<div class="ogames"><div class="oglabel">🎮 作者其他遊戲</div><div class="oglist"><a class="oglink" href="https://sky-rift-idle.vercel.app" target="_blank" rel="noopener noreferrer">☁️ 天空裂洞物語</a><a class="oglink" href="https://zombie-king.vercel.app" target="_blank" rel="noopener noreferrer">🧟 殭屍之王</a><a class="oglink" href="https://maldives-before-i-die.vercel.app" target="_blank" rel="noopener noreferrer">🏝️ 死前去一趟馬爾地夫</a><a class="oglink" href="https://star-freight-game.vercel.app" target="_blank" rel="noopener noreferrer">🚀 星際貨運</a></div></div>';   // 作者其他遊戲（設定＋點店名的斗內視窗）   // 斗內連結（清空＝隱藏斗內區，上架商店版用）
   G.BASE_PRICE = 25;     // 一組客人基本消費
   G.PATIENCE = 45;       // 客人耐心（秒）
   G.TIRED = 100;         // 疲勞到這裡就要去休息
