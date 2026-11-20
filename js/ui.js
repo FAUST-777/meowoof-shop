@@ -178,7 +178,7 @@
   function applyCg() {
     const open = !!G.settings.cgOpen;
     $('#stage').classList.toggle('cgopen', open);
-    // 手機：主畫面整個折疊（同天空裂洞的戰鬥畫面折疊），狀態記在設定
+    // 手機：主畫面整個折疊，狀態記在設定
     const fold = !!G.settings.stageFold;
     $('#stage').classList.toggle('folded', fold);
     $('[data-fold]').textContent = fold ? '▼ 展開畫面' : '▲';
