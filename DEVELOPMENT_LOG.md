@@ -404,3 +404,7 @@
 - 做法（本分支 `cat1`＝貓狗1）：G.OTHER_GAMES 改成聯絡信箱（mailto）；程式註解中提到其他遊戲的字樣也拿掉。
 - 部署：Vercel 專案 meowoof-shop-claude 已和 GitHub 斷開（避免推 main 時被貓狗2 蓋掉），之後更新貓狗1 要在 `cat1` 分支手動 `vercel --prod`（連到 meowoof-shop-claude）。
 - 貓狗2＝`main`/`dev`，Vercel 專案 meowoof-shop-2（推 main 自動部署）。
+
+## 第 26 輪（貓狗1）：聯絡信箱下方加一段話（2026-11-20）
+- 需求：貓狗1 聯絡信箱下方寫「如果有遊戲改良建議也可以寫信聯絡作者各類建議～愛您 感謝大力支持」，直接上版貓狗1。
+- 做法：G.OTHER_GAMES 信箱下加一行 muted 文字。手動 `vercel --prod` 到 meowoof-shop-claude。
