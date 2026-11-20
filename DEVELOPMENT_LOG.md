@@ -398,3 +398,8 @@
 **做法**：抖內區的「作者其他遊戲」清單最後加一個 🚀 星際貨運（https://star-freight-game.vercel.app），三語文字一起補。
 
 **驗證**：語法檢查通過。**上版**：dev 合併到 main。
+
+## 第 25 輪：拆成貓狗1／貓狗2（2026-11-20）
+- 需求：原網址 https://meowoof-shop-claude.vercel.app 當「貓狗1」＝某平台專用版本（拿掉作者其他遊戲、完全隔離，抖內區加作者聯絡信箱）；新開 Vercel 網址當「貓狗2」，其他遊戲的「作者其他遊戲」改連貓狗2。
+- 貓狗2＝`main`/`dev`：Vercel 專案 meowoof-shop-2（接 GitHub，推 main 自動部署）；新增 vercel.json 關掉 `dev`、`cat1` 分支的自動部署。
+- 貓狗1＝`cat1` 分支：Vercel 專案 meowoof-shop-claude 已和 GitHub 斷開，之後更新貓狗1 要在 `cat1` 分支手動 `vercel --prod`（link 到 meowoof-shop-claude）。**不要把 cat1 合進 dev/main，也不要把 main 的「作者其他遊戲」帶進 cat1。**
