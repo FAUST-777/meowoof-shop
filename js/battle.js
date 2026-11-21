@@ -25,7 +25,7 @@
       let hm = 1, dm = 1;
       if (set.has('hp')) hm *= 1.15;
       if (set.has('berserk')) hm *= 0.95;
-      if (u.aura === 'martyr') hm *= 0.5;
+      if (u.aura === 'martyr') hm *= 0.88;   // 第 33 輪：獻祭光環改版
       if (set.has('fort')) dm *= 1.25;
       if (u.aura === 'haste') dm *= 0.9;
       const full = u.hp >= u.maxHp;
@@ -33,52 +33,45 @@
       u.hp = full ? u.maxHp : Math.min(u.hp, u.maxHp);
     });
   };
-  // 戰鬥中的動態效果
+  // 戰鬥中的動態效果。base＝這隻的基礎閃避（天賦、卡牌等，由各引擎提供）
   B.auraKit = function (all) {
-    const side = [0, 1].map(s => ({ set: B.auraSet(all.filter(u => u.side === s)), rage: 0, revived: false }));
+    const side = [0, 1].map(s => ({ set: B.auraSet(all.filter(u => u.side === s)) , rage: 0 }));
     const has = (s, a) => side[s].set.has(a);
     const alive = s => all.filter(u => u.side === s && u.hp > 0).length;
+    // 閃避值（還沒套專注／壁壘）：基礎＋獻祭 +10%＋幽影累積，上限 90%
+    const raw = (t, base) => Math.min(0.9, (base || 0) + (has(t.side, 'martyr') ? 0.1 : 0) + (t.eDodge || 0));
+    const defBoost = (t, base) => {
+      let dm = 1; const s = t.side;
+      if (has(s, 'hex')) dm *= 1 + 0.02 * all.filter(x => x.side === 1 - s && x.hp > 0).reduce((a, x) => a + DEBUFFS.filter(k => x.st[k]).length, 0);
+      if (has(s, 'unity')) dm *= 1 + 0.02 * alive(s);
+      if (has(s, 'bulwark')) dm *= 1 + 0.5 * raw(t, base);   // 壁壘：閃避的一半加到防禦
+      return dm;
+    };
     const K = {
+      has, raw,
       any: s => side[s].set.size > 0,
       rage: s => side[s].rage,
-      // 基本閃避（天賦、卡牌、幽影累積）；專注光環＝不能閃
-      dodge(t, base) { if (has(t.side, 'focus')) return 0; return Math.min(0.9, base + (t.eDodge || 0)); },
+      // 實際閃避率：專注、壁壘＝不能閃
+      dodge(t, base) { if (has(t.side, 'focus') || has(t.side, 'bulwark')) return 0; return raw(t, base); },
       dmgMul(u, t, base, skill) {
-        let m = 1, s = u.side;
+        let m = 1; const s = u.side;
         if (has(s, 'berserk')) m *= 1.15;
         if (has(s, 'rage')) m *= 1 + 0.02 * side[s].rage;
-        if (has(s, 'focus')) m *= 1 + base + (u.eDodge || 0);          // 自己原本的閃避率轉成傷害
+        if (has(s, 'focus')) m *= 1 + raw(u, base);          // 專注：自己原本的閃避率轉成傷害
         if (has(s, 'unity')) m *= 1 + 0.02 * alive(s);
         if (skill && u.aura === 'fort') m *= 0.9;
-        if (has(1 - s, 'hex') || has(1 - s, 'unity')) {                  // 防守方的防禦加成換算成減傷
-          let dm = 1;
-          if (has(1 - s, 'hex')) dm *= 1 + 0.02 * all.filter(x => x.side === s && x.hp > 0).reduce((a, x) => a + DEBUFFS.filter(k => x.st[k]).length, 0);
-          if (has(1 - s, 'unity')) dm *= 1 + 0.02 * alive(1 - s);
-          K._dm = dm;
-        } else K._dm = 1;
         return m;
       },
-      defMul: () => K._dm || 1,
+      defMul: (t, base) => defBoost(t, base),   // 防守方的防禦倍率
+      defFor: (t, base) => defBoost(t, base),
+      shieldMul: (t, base) => (has(t.side, 'bulwark') ? 1 + raw(t, base) : 1),   // 壁壘：獲得的護盾 +閃避%
       onHurt(t, dmg) { if (dmg > 0 && t.aura === 'rage' && has(t.side, 'rage')) side[t.side].rage = Math.min(5, side[t.side].rage + 1); },
       // 療癒：幽影光環＝不回血，閃避 +1%（最多 50%）
       heal(t, amt) { if (!has(t.side, 'ghost')) return amt; t.eDodge = Math.min(0.5, (t.eDodge || 0) + 0.01); return 0; },
-      // 倒下：獻祭光環——隊友（不是光環持有者本身）滿血復活一次
-      onKo(t) {
-        const S = side[t.side];
-        if (t.hp > 0 || S.revived || !has(t.side, 'martyr') || t.aura === 'martyr') return false;
-        S.revived = true; t.hp = t.maxHp; t.st = {};
-        return true;
-      },
-      // 第 32 輪：不靠攻擊者也能算的防禦倍率（反彈用）
-      defFor(t) {
-        let dm = 1, s = t.side;
-        if (has(s, 'hex')) dm *= 1 + 0.02 * all.filter(x => x.side === 1 - s && x.hp > 0).reduce((a, x) => a + DEBUFFS.filter(k => x.st[k]).length, 0);
-        if (has(s, 'unity')) dm *= 1 + 0.02 * alive(s);
-        return dm;
-      },
       cdMul(u) {
         let c = 0;
         if (has(u.side, 'haste')) c += 0.2;
+        if (has(u.side, 'martyr')) c += 0.15;
         if (has(u.side, 'unity')) c += 0.03 * alive(u.side);
         return Math.max(0.3, 1 - c);
       },
@@ -129,6 +122,11 @@
       };
     }).filter(Boolean);
     B.auraStats(units);   // 第 30 輪：地牢光環
+    // 第 33 輪：壁壘光環——開場 20% 最大 HP 護盾（乘上閃避值）
+    if (B.auraSet(units).has('bulwark')) {
+      const mart = B.auraSet(units).has('martyr') ? 0.1 : 0;
+      units.forEach(u => { u.st.shield = (u.st.shield || 0) + Math.round(u.maxHp * 0.2 * (1 + Math.min(0.9, (u.talent === 'agile' ? 0.15 : 0) + mart))); });
+    }
     // 第 13 輪：忠犬固定攻擊 +15%
     units.forEach(u => { if (u.talent === 'loyal') u.atk = Math.round(u.atk * 1.15); });
     return units;
@@ -192,7 +190,6 @@
       if (t.st.shield) { const a = Math.min(t.st.shield, dmg); t.st.shield -= a; dmg -= a; h.absorb = a; if (!t.st.shield) delete t.st.shield; }
       t.hp = Math.max(0, t.hp - dmg);
       kit.onHurt(t, dmg);
-      if (t.hp === 0 && kit.onKo(t)) h.revive = true;
       return dmg;
     }
 
@@ -212,7 +209,7 @@
       } else if (sk.area === 'guardSelf' || sk.area === 'guardAlly') {
         ev.guard = true;
         const t = sk.area === 'guardSelf' ? u : friends.slice().sort((a, b) => a.hp / a.maxHp - b.hp / b.maxHp)[0];
-        const amt = Math.round(u.maxHp * sk.pow);
+        const amt = Math.round(u.maxHp * sk.pow * kit.shieldMul(t, t.talent === 'agile' ? 0.15 : 0));
         t.st.shield = (t.st.shield || 0) + amt;
         if (sk.area === 'guardSelf') t.st.taunt = G.STATUS.taunt.t + 1;   // +1：自己這回合結束會先扣一次
         ev.hits.push({ side: t.side, cell: t.cell, shield: amt }); touched.add(t);
@@ -238,7 +235,7 @@
           if (u.talent === 'pack' && t.hp > t.maxHp / 2) mul *= 1.3;
           if (t.st.mark) { mul *= 1.4; delete t.st.mark; }
           if (t.talent === 'tough' || t.talent === 'nine') mul *= 0.85;
-          const def = (t.st.broken ? t.def * 0.5 : t.def) * kit.defMul();
+          const def = (t.st.broken ? t.def * 0.5 : t.def) * kit.defMul(t, t.talent === 'agile' ? 0.15 : 0);
           const raw = Math.max(1, Math.round(atkOf(u) * sk.pow * mul * 60 / (60 + def) * rnd()));
           h.dmg = hurt(t, raw, h);
           // 肉肚護盾反彈
@@ -247,12 +244,12 @@
             // 第 32 輪：我方吃到的反彈可以閃避、也吃防禦（敵方照舊直接扣）
             if (rf > 0 && u.side === 0) {
               if (rand() < dodgeOf(u)) { rf = 0; h.reflectMiss = true; }
-              else rf = Math.max(1, Math.round(rf * 60 / (60 + (u.st.broken ? u.def * 0.5 : u.def) * kit.defFor(u))));
+              else rf = Math.max(1, Math.round(rf * 60 / (60 + (u.st.broken ? u.def * 0.5 : u.def) * kit.defFor(u, u.talent === 'agile' ? 0.15 : 0))));
             }
             if (rf > 0) { hurt(u, rf, {}); h.reflect = rf; }
           }
           h.ko = t.hp === 0;
-          if (!h.ko && !h.revive) {
+          if (!h.ko) {
             // 附加狀態
             if (sk.st && (!sk.chance || rand() < sk.chance)) {
               let v = Math.round(atkOf(u) * G.BLEED_RATE);

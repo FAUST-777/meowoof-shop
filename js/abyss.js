@@ -75,7 +75,7 @@
     return {
       id: uid++, pid: p.id, side: 0, kind: 'pet', aura: p.bt.aura || null, name: p.name, species: p.species, coat: p.coat, role: p.role || 'service', lvl: p.bt.lvl,
       el: p.bt.el, skill: p.bt.skill, talent: p.bt.talent, atk, def, maxHp, hp: carry == null ? maxHp : Math.min(maxHp, carry),
-      size: 1, tx, ty, x: tx, y: ty, spd: PET_SPD, cdMax: PET_CD * cdMul(), cd: (0.4 + cell * 0.12) * cdMul(), st: bf('shield') ? { shield: Math.round(maxHp * G.CARD_FX.shield.v * bf('shield') * (has('mNoHeal') ? 3 : 1)) } : {}, face: 1, anim: Math.random() * 3, nAct: 0,
+      size: 1, tx, ty, x: tx, y: ty, spd: PET_SPD, cdMax: PET_CD * cdMul(), cd: (0.4 + cell * 0.12) * cdMul(), st: {}, face: 1, anim: Math.random() * 3, nAct: 0,
     };
   }
   function monUnit(type, f, tx, ty, boss) {
@@ -110,7 +110,12 @@
     R.kit = B.auraKit(units);
     R.fl = { tt: 0, n: 0, kills: 0, sac: false, last: false };   // 這一層的計時（行動數）與疊層
     if (risen.length) R.log.unshift({ side: 2, text: `⚰ 不死軍團：${risen.join('、')} 復活（50% HP）` });
-    R.units = units; R.state = 'fight'; R.t = 0; R.fx = []; R.bursts = []; R.gain = 0; R.ups = [];
+    R.units = units; R.state = 'fight';
+    // 開場護盾：卡牌「肚肚護盾」＋壁壘光環 20%（都會乘上機制卡 H ×3、壁壘的閃避倍率）
+    units.filter(u => u.side === 0).forEach(u => {
+      const k = G.CARD_FX.shield.v * bf('shield') + (R.kit.has(0, 'bulwark') ? 0.2 : 0);
+      if (k > 0) giveShield(u, u.maxHp * k);
+    }); R.t = 0; R.fx = []; R.bursts = []; R.gain = 0; R.ups = [];
     R.log.unshift({ side: 2, text: `── 第 ${f} 層${A.isBoss(f) ? `：Boss ${G.BOSSES[A.bossOf(f)].name} 出現！` : ''} ──` });
   }
 
@@ -230,7 +235,9 @@
     t.hp += real; return real;
   }
   // 給護盾（機制卡 H：我方的護盾 ×3）
-  const shieldAmt = (t, amt) => Math.round(amt * (t.side === 0 && has('mNoHeal') ? 3 : 1));
+  // 基礎閃避：輕巧天賦＋（我方）卡牌
+  const baseDodge = x => (x.talent === 'agile' ? 0.15 : 0) + (x.side === 0 ? G.CARD_FX.dodge.v * bf('dodge') + (has('pDodge') ? 0.3 : 0) + (lastOne(x) ? 0.1 : 0) : 0);
+  const shieldAmt = (t, amt) => Math.round(amt * (t.side === 0 && has('mNoHeal') ? 3 : 1) * (A.run && A.run.kit ? A.run.kit.shieldMul(t, baseDodge(t)) : 1));
   function giveShield(t, amt) { const a = shieldAmt(t, amt); t.st.shield = (t.st.shield || 0) + a; return a; }
   // 倒下時（只觸發一次）
   function onDeath(t) {
@@ -288,10 +295,7 @@
     if (t.st.shield) { const a = Math.min(t.st.shield, dmg); t.st.shield -= a; dmg -= a; h.absorb = a; if (!t.st.shield) delete t.st.shield; }
     t.hp = Math.max(0, t.hp - dmg);
     const K = A.run && A.run.kit;
-    if (K) {
-      K.onHurt(t, dmg);
-      if (t.hp === 0 && K.onKo(t)) { h.revive = true; fx(t, '復活！', '#ffd34d', 'heal', '#ffd34d'); A.run.log.unshift({ side: t.side, text: `✨ 獻祭光環：${t.name} 滿血復活` }); }
-    }
+    if (K) K.onHurt(t, dmg);
     if (t.hp === 0 && A.run) onDeath(t);
     return dmg;
   }
@@ -306,7 +310,7 @@
   function strike(u, t, pow, stId, chance, parts) {
     if (t.hp <= 0) return;
     t.flash = 0.3;
-    const K = A.run.kit, baseDodge = x => (x.talent === 'agile' ? 0.15 : 0) + (x.side === 0 ? G.CARD_FX.dodge.v * bf('dodge') + (has('pDodge') ? 0.3 : 0) + (lastOne(x) ? 0.1 : 0) : 0);
+    const K = A.run.kit;
     if (Math.random() < K.dodge(t, baseDodge(t))) { fx(t, 'MISS', '#b9b4c9', 'miss'); parts.push(`${t.name} 閃開`); return; }
     let mul = K.dmgMul(u, t, baseDodge(u), true);
     const combo = G.COMBOS.find(c => c.el === u.el && t.st[c.st]);
@@ -316,7 +320,7 @@
     if (t.st.mark) { mul *= 1.4; delete t.st.mark; }
     if (t.talent === 'tough' || t.talent === 'nine') mul *= 0.85;
     // 第 31 輪：卡牌倍率
-    let defM = K.defMul(), crit = false;
+    let defM = K.defMul(t, baseDodge(t)), crit = false;
     if (u.side === 0) mul *= petDmg(u);
     if (t.side === 0) { defM *= petDef(t); if (lastOne(t)) mul *= 0.5; }
     if (u.st.decay) mul *= 0.8;
@@ -331,13 +335,13 @@
       // 第 32 輪：我方吃到的反彈可以閃避、也吃防禦（敵方照舊直接扣）
       if (rf > 0 && u.side === 0) {
         if (Math.random() < K.dodge(u, baseDodge(u))) { rf = 0; fx(u, 'MISS', '#b9b4c9', 'miss'); }
-        else rf = Math.max(1, Math.round(rf * 60 / (60 + (u.st.broken ? u.def * 0.5 : u.def) * K.defFor(u) * petDef(u))));
+        else rf = Math.max(1, Math.round(rf * 60 / (60 + (u.st.broken ? u.def * 0.5 : u.def) * K.defFor(u, baseDodge(u)) * petDef(u))));
       }
       if (rf > 0) { hurt(u, rf, {}); fx(u, '-' + rf, '#ffb3c7'); }
     }
     if (u.m && u.m.drain && dmg > 0) { const hl = Math.min(u.maxHp - u.hp, Math.round(dmg * u.m.drain)); if (hl > 0) { u.hp += hl; fx(u, '+' + hl, '#7cf0a0'); } }
-    let tag = h.revive ? '・復活' : '';
-    if (t.hp > 0 && !h.revive) {
+    let tag = '';
+    if (t.hp > 0) {
       if (stId && (!chance || Math.random() < chance)) {
         let v = Math.round(atkOf(u) * G.BLEED_RATE);
         if (stId === 'bleed' && combo && combo.el === 'claw') v *= 2;

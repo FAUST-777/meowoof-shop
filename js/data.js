@@ -515,10 +515,11 @@ window.G = window.G || {};
     focus:   { tag: 'D', name: '專注光環', desc: '全體無法閃避，原本的閃避率轉成傷害 +%' },
     ghost:   { tag: 'E', name: '幽影光環', desc: '全體受到療癒無效（不回血），但每次受到療癒閃避 +1%（最多 +50%）' },
     berserk: { tag: 'F', name: '狂暴光環', desc: '全體最大 HP -5%，但傷害 +15%' },
-    martyr:  { tag: 'G', name: '獻祭光環', desc: '自己最大 HP -50%，但隊友倒下時可以滿血復活一次（每場 1 次）' },
+    martyr:  { tag: 'G', name: '獻祭光環', desc: '自己最大 HP -12%；全體閃避 +10%、技能冷卻 -15%' },
     fort:    { tag: 'H', name: '堡壘光環', desc: '全體防禦 +25%，但自己技能傷害 -10%' },
     unity:   { tag: 'I', name: '團結光環', desc: '每有 1 位活著的隊友，全隊攻擊 +2%、防禦 +2%、技能冷卻 -3%' },
     haste:   { tag: 'J', name: '疾風光環', desc: '全體技能冷卻 -20%，但自己防禦 -10%' },
+    bulwark: { tag: 'K', name: '壁壘光環', desc: '全體閃避不再閃躲，改成：獲得的護盾 +閃避%、防禦 +閃避的一半%；並且開場獲得 20% 最大 HP 護盾（可跟卡牌疊加）。不影響專注光環' },
   };
   G.AURA_ORDER = Object.keys(G.AURAS);
 

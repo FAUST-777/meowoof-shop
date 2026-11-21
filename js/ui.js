@@ -598,13 +598,13 @@
     el.hidden = !on; if (!on) return;
     const deck = G.abyss.deck(), own = G.abyss.cards().length;
     const kinds = Object.keys(G.CARD_KIND).map(k => { const n = deck.filter(id => G.CARD_FX[G.cardOf(id).fx].kind === k).length; return n ? `<i class="k-${k}">${G.CARD_KIND[k].name.slice(0, 2)} ${n}</i>` : ''; }).join('');
-    const h = `🃏 帶進地牢的卡牌 <b>${deck.length}/${G.DECK_MAX}</b> 張<small>（擁有 ${own} 張）</small>${kinds}`;
+    const h = `🃏 帶進地牢的卡牌 <b>${deck.length}/${G.DECK_MAX}</b> 張<button class="sm" data-deckclear ${deck.length ? '' : 'disabled'}>清空卡片</button><small>（擁有 ${own} 張）</small>${kinds}`;
     if (el.innerHTML !== h) el.innerHTML = h;
   }
   function deckCard() {
     const own = G.abyss.cards(), deck = G.abyss.deck(), lock = G.RIVALS.length - own.length;
     const list = own.map(c => cardHtml(c, `data-acard="${c.id}"`, deck.includes(c.id) ? 'on' : '')).join('');
-    return `<section class="card deckcard"><h3>🃏 收購卡牌（帶 ${deck.length}/${G.DECK_MAX} 張）<button class="sm" data-deckclear ${deck.length ? '' : 'disabled'}>清空卡片</button></h3>
+    return `<section class="card deckcard"><h3>🃏 收購卡牌（帶 ${deck.length}/${G.DECK_MAX} 張）</h3>
         <p class="muted">每收購一家店得到一張該店的地牢牌。點卡牌選要帶的（最多 ${G.DECK_MAX} 張）。每層開打前從帶的牌隨機抽 3 張選 1 張，效果一直生效到離開地牢，同種可以疊加。</p>
         ${own.length ? `<div class="dgrid">${list}</div>` : '<p class="warn">還沒有卡牌：先去收購店家！</p>'}
         ${lock ? `<p class="muted">還有 ${lock} 張沒拿到（收購更多店家解鎖）</p>` : ''}
@@ -749,7 +749,7 @@
       else if (h.shield != null) { text = 'st_shield'; line = `${u.name} 護盾 ${h.shield}${ev.area === 'guardSelf' ? '・嘲諷' : ''}`; }
       else {
         text = '-' + h.dmg; col = h.combo ? '#ff4f9a' : ev.kind === 'bleed' ? '#ff4d4d' : '#ffffff';
-        line = `${u.name} -${h.dmg}${h.absorb ? `（盾擋 ${h.absorb}）` : ''}${h.combo ? `【${h.combo}】` : ''}${h.st ? `・${ST_NAME(h.st)}` : ''}${h.st2 ? `・${ST_NAME(h.st2)}` : ''}${h.reflect ? `・反彈 ${h.reflect}` : ''}${h.reflectMiss ? '・閃開反彈' : ''}${h.ko ? '・倒下' : ''}${h.revive ? '・✨獻祭光環滿血復活' : ''}`;
+        line = `${u.name} -${h.dmg}${h.absorb ? `（盾擋 ${h.absorb}）` : ''}${h.combo ? `【${h.combo}】` : ''}${h.st ? `・${ST_NAME(h.st)}` : ''}${h.st2 ? `・${ST_NAME(h.st2)}` : ''}${h.reflect ? `・反彈 ${h.reflect}` : ''}${h.reflectMiss ? '・閃開反彈' : ''}${h.ko ? '・倒下' : ''}`;
       }
       BP.fx.push({ wx, wy, text, color: col, k: 0 });
       const fx = ev.kind === 'bleed' ? 'bleed' : h.heal != null ? 'heal' : h.shield != null ? 'belly' : h.dodge ? 'miss' : unitAt(ev.side, ev.cell).el;
