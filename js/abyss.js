@@ -326,7 +326,15 @@
     const def = (t.st.broken ? t.def * 0.5 : t.def) * defM, h = {};
     const raw = Math.max(1, Math.round(atkOf(u) * pow * mul * 60 / (60 + def) * rnd()));
     const dmg = hurt(t, raw, h);
-    if (h.absorb) { const rf = Math.round(h.absorb * 0.25); if (rf > 0) { hurt(u, rf, {}); fx(u, '-' + rf, '#ffb3c7'); } }
+    if (h.absorb) {
+      let rf = Math.round(h.absorb * 0.25);
+      // 第 32 輪：我方吃到的反彈可以閃避、也吃防禦（敵方照舊直接扣）
+      if (rf > 0 && u.side === 0) {
+        if (Math.random() < K.dodge(u, baseDodge(u))) { rf = 0; fx(u, 'MISS', '#b9b4c9', 'miss'); }
+        else rf = Math.max(1, Math.round(rf * 60 / (60 + (u.st.broken ? u.def * 0.5 : u.def) * K.defFor(u) * petDef(u))));
+      }
+      if (rf > 0) { hurt(u, rf, {}); fx(u, '-' + rf, '#ffb3c7'); }
+    }
     if (u.m && u.m.drain && dmg > 0) { const hl = Math.min(u.maxHp - u.hp, Math.round(dmg * u.m.drain)); if (hl > 0) { u.hp += hl; fx(u, '+' + hl, '#7cf0a0'); } }
     let tag = h.revive ? '・復活' : '';
     if (t.hp > 0 && !h.revive) {

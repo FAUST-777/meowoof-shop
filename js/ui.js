@@ -370,23 +370,24 @@
     let sel = `<section class="card"><p class="muted">點地圖上的紅色小店，查看對手資料。</p></section>`;
     if (UI.rival === 'abyss') sel = abyssCard();
     if (r) {
-      const w = S.world.shops[r.id], t = B.rivalTeam(r), cut = G.sim.rivalHpCut(r.id);
+      const w = S.world.shops[r.id], t = B.rivalTeam(r), rvl = G.sim.rivalFxList();
       const els = t.slots.filter(Boolean).map(u => ic('el_' + u.bt.el)).join(' ');
       sel = `<section class="card rival"><h3>${ic(w.owned ? 'houseG' : 'houseR')} ${r.name}</h3>
         <div class="kv"><span>地點</span><b>${r.city}</b><span>陣營</span><b>${G.FACTIONS[r.fac].name}</b>
           <span>戰鬥員</span><b>Lv${r.lvl}</b><span>戰績</span><b>${w.wins} 勝 ${w.losses} 敗</b>
           <span>收購條件</span><b>打贏 1 場</b>${G.rivalBoost(r) > 1 ? `<span>敵方能力</span><b class="bad">HP／攻／防 +${Math.round((G.rivalBoost(r) - 1) * 100)}%</b>` : ''}<span>收購後日收</span><b class="good">+$${G.branchIncome(r)}</b></div>
-        ${w.owned ? `<p class="good"><b>已收購！</b>每天都有分店收入。</p>
+        ${w.owned ? `<p class="good"><b>已收購！</b>每天都有分店收入。</p>${rewardCard(r, true)}
         <p class="muted">重複切磋：不用賭注，打贏拿該店日收 10%（$${G.sparReward(r)}），輸了不扣錢；貓狗照樣拿經驗。</p>
         <button class="primary big" data-prep>重複切磋（贏 +$${G.sparReward(r)}）</button>` : `
         <p class="muted">敵方 ${t.slots.filter(Boolean).length} 隻　屬性：${els}</p>
-        ${cut ? `<p class="warn">網軍攻擊中：收購戰鬥時對方全體 HP -${Math.round(cut * 100)}%</p>` : ''}
+        ${rvl.length ? `<p class="warn">行銷打擊中（收購戰鬥時對方全體）：${rvl.join('、')}</p>` : ''}
         <p class="muted">不用賭注，打贏一場就收購；輸了不扣錢，可以再挑戰。</p>
+        ${rewardCard(r, false)}
         <button class="primary big" data-prep>出戰準備</button>`}</section>`;
     }
     const list = G.RIVALS.map(rv => {
       const w = S.world.shops[rv.id];
-      return `<button class="rrow ${w.owned ? 'owned' : ''} ${rv.id === UI.rival ? 'on' : ''}" data-rival="${rv.id}">${ic(w.owned ? 'houseG' : 'houseR', 1)}<b>${rv.city}</b><span>Lv${rv.lvl}</span><span>${w.owned ? '已收購' : G.sim.rivalHpCut(rv.id) ? '網軍中' : '未收購'}</span></button>`;
+      return `<button class="rrow ${w.owned ? 'owned' : ''} ${rv.id === UI.rival ? 'on' : ''}" data-rival="${rv.id}">${ic(w.owned ? 'houseG' : 'houseR', 1)}<b>${rv.city}</b><span>Lv${rv.lvl}</span><span>${w.owned ? '已收購' : '未收購'}</span></button>`;
     }).join('') + `<button class="rrow abyss ${UI.rival === 'abyss' ? 'on' : ''}" data-rival="abyss"><img class="pxi" src="${D.monIcon('kingslime', true)}" alt=""><b>${G.ABYSS.name}</b><span>???</span><span>最深 B${G.abyss.best()}</span></button>`;
     return `<section class="card"><h3>${ic('flag')}收購進度 ${m.owned} / ${G.RIVALS.length}</h3>
         <div class="kv"><span>現金</span><b>${money(S.money)}</b><span>分店日收</span><b class="good">+$${m.branch}</b></div></section>
@@ -405,7 +406,7 @@
     if (a.spend) out.push(`客單 +${pct(a.spend)}`);
     if (a.patience) out.push(`耐心 +${pct(a.patience)}`);
     if (a.rep) out.push(`評價 +${a.rep}`);
-    if (a.hpCut) out.push(`${a.rival === 'all' ? '全部對手' : '指定對手'}收購戰全體 HP -${pct(a.hpCut)}`);
+    if (a.rv) G.sim.rivalFxList(a.rv).forEach(x => out.push(`未收購對手${x}`));
     return out.map(x => `<span class="eff">${x}</span>`).join('');
   }
   function adsPanel() {
@@ -421,12 +422,12 @@
         ${cur && a.rival === 'one' && cur.target ? `<p class="warn">正在攻擊：${B.rival(cur.target).name}</p>` : ''}${tgt}
         <div class="prow">${daySel}<button class="primary" data-ad="${id}" ${a.rival === 'one' && !open.length ? 'disabled' : ''}>${cur ? `加碼 +${dd} 天` : `投放 ${dd} 天`} $${price}</button></div></section>`;
     }).join('');
-    const hits = open.filter(r => G.sim.rivalHpCut(r.id)).length;
+    const hits = G.sim.rivalFxList().length ? open.length : 0;
     return `<section class="card"><h3>${ic('mega')}目前效果</h3>
         <div class="kv"><span>來客</span><b class="${fx.traffic ? 'good' : ''}">+${pct(fx.traffic)}</b><span>客單</span><b class="${fx.spend ? 'good' : ''}">+${pct(fx.spend)}</b>
         <span>耐心</span><b class="${fx.patience ? 'good' : ''}">+${pct(fx.patience)}</b><span>被打擊對手</span><b>${hits} 家</b>
         <span>現金</span><b>${money(S.money)}</b><span>累計行銷</span><b>$${S.total.mkt || 0}</b></div>
-        <p class="muted">可選投放 3／5／10 天，價格依天數等比。不同廣告效果會疊加，同一檔再買＝延長天數。客人變多要記得多擺摸摸台、多請貓狗，不然排不到會生氣。網軍指定的對手，收購戰鬥時全體 HP -20%，比較好打。</p></section>${cards}`;
+        <p class="muted">可選投放 3／5／10 天，價格依天數等比。不同廣告效果會疊加，同一檔再買＝延長天數。客人變多要記得多擺摸摸台、多請貓狗，不然排不到會生氣。聯播網、OTT、黃仁燻代言、網軍投放期間，全部未收購店家在收購戰鬥時會變弱（效果可疊加）。</p></section>${cards}`;
   }
   const modPetObj = () => G.S.pets.find(p => p.id === UI.modPet);
   // 第 30 輪：地牢光環——出戰隊伍的光環一覽＋重複提示
@@ -586,10 +587,24 @@
   }
   // 第 28 輪：地牢卡牌
   const cardHtml = (c, attr, cls) => { const f = G.CARD_FX[c.fx], kd = G.CARD_KIND[f.kind]; return `<button class="dcard k-${f.kind} ${cls || ''}" ${attr}><span class="dci">${f.icon}</span><b>${f.name}</b><small class="dck">${f.tag || kd.name}</small><small class="dcs">${c.city}之牌</small><small>${f.desc}</small></button>`; };
+  // 第 32 輪：收購店家可以拿到的地牢卡牌
+  function rewardCard(r, got) {
+    const c = G.cardOf(r.id);
+    return `<div class="reward"><span class="muted">${got ? '已取得的地牢卡牌' : '收購後獲得地牢卡牌'}</span><div class="dgrid one">${cardHtml(c, 'disabled', got ? 'on' : '')}</div></div>`;
+  }
+  // 第 32 輪：深淵整備畫面——主畫面最上面顯示帶了幾張卡
+  function deckTip() {
+    const el = $('#deckTip'), on = UI.view === 'aprep' && G.S;
+    el.hidden = !on; if (!on) return;
+    const deck = G.abyss.deck(), own = G.abyss.cards().length;
+    const kinds = Object.keys(G.CARD_KIND).map(k => { const n = deck.filter(id => G.CARD_FX[G.cardOf(id).fx].kind === k).length; return n ? `<i class="k-${k}">${G.CARD_KIND[k].name.slice(0, 2)} ${n}</i>` : ''; }).join('');
+    const h = `🃏 帶進地牢的卡牌 <b>${deck.length}/${G.DECK_MAX}</b> 張<small>（擁有 ${own} 張）</small>${kinds}`;
+    if (el.innerHTML !== h) el.innerHTML = h;
+  }
   function deckCard() {
     const own = G.abyss.cards(), deck = G.abyss.deck(), lock = G.RIVALS.length - own.length;
     const list = own.map(c => cardHtml(c, `data-acard="${c.id}"`, deck.includes(c.id) ? 'on' : '')).join('');
-    return `<section class="card deckcard"><h3>🃏 收購卡牌（帶 ${deck.length}/${G.DECK_MAX} 張）</h3>
+    return `<section class="card deckcard"><h3>🃏 收購卡牌（帶 ${deck.length}/${G.DECK_MAX} 張）<button class="sm" data-deckclear ${deck.length ? '' : 'disabled'}>清空卡片</button></h3>
         <p class="muted">每收購一家店得到一張該店的地牢牌。點卡牌選要帶的（最多 ${G.DECK_MAX} 張）。每層開打前從帶的牌隨機抽 3 張選 1 張，效果一直生效到離開地牢，同種可以疊加。</p>
         ${own.length ? `<div class="dgrid">${list}</div>` : '<p class="warn">還沒有卡牌：先去收購店家！</p>'}
         ${lock ? `<p class="muted">還有 ${lock} 張沒拿到（收購更多店家解鎖）</p>` : ''}
@@ -642,7 +657,7 @@
   }
 
   function prepPanel() {
-    const S = G.S, r = B.rival(UI.rival), w = S.world.shops[r.id], spar = !!w.owned, cut = spar ? 0 : G.sim.rivalHpCut(r.id), t = B.rivalTeam(r);
+    const S = G.S, r = B.rival(UI.rival), w = S.world.shops[r.id], spar = !!w.owned, rvl = spar ? [] : G.sim.rivalFxList(), t = B.rivalTeam(r);
     const used = new Set(S.team.slots.filter(x => x != null)), full = used.size >= G.TEAM_MAX;
     const slot = i => {
       const cur = S.team.slots[i];
@@ -663,7 +678,7 @@
       : `<section class="card"><h3>${ic('sword')}挑戰 ${r.name}</h3>
         <div class="kv"><span>對手</span><b>Lv${r.lvl}・${t.slots.filter(Boolean).length} 隻</b><span>贏了</span><b class="good">直接收購</b>
           <span>輸了</span><b>不扣錢</b><span>收購後日收</span><b class="good">+$${G.branchIncome(r)}</b></div>
-        ${cut ? `<p class="warn">網軍攻擊中：對方全體 HP -${Math.round(cut * 100)}%</p>` : ''}`;
+        ${rvl.length ? `<p class="warn">行銷打擊中：對方全體 ${rvl.join('、')}</p>` : ''}${rewardCard(r, false)}`;
     return `${head}
         <p class="muted">出手順序：我方先，雙方輪流；各自從前列到後列、上到下。單體攻擊打面前最近的，影子系打後列。</p>
         <p class="tipline">直接點左邊戰場上的格子（或格子旁的頭貼鈕），就能從列表挑誰上場。</p></section>
@@ -734,7 +749,7 @@
       else if (h.shield != null) { text = 'st_shield'; line = `${u.name} 護盾 ${h.shield}${ev.area === 'guardSelf' ? '・嘲諷' : ''}`; }
       else {
         text = '-' + h.dmg; col = h.combo ? '#ff4f9a' : ev.kind === 'bleed' ? '#ff4d4d' : '#ffffff';
-        line = `${u.name} -${h.dmg}${h.absorb ? `（盾擋 ${h.absorb}）` : ''}${h.combo ? `【${h.combo}】` : ''}${h.st ? `・${ST_NAME(h.st)}` : ''}${h.st2 ? `・${ST_NAME(h.st2)}` : ''}${h.reflect ? `・反彈 ${h.reflect}` : ''}${h.ko ? '・倒下' : ''}${h.revive ? '・✨獻祭光環滿血復活' : ''}`;
+        line = `${u.name} -${h.dmg}${h.absorb ? `（盾擋 ${h.absorb}）` : ''}${h.combo ? `【${h.combo}】` : ''}${h.st ? `・${ST_NAME(h.st)}` : ''}${h.st2 ? `・${ST_NAME(h.st2)}` : ''}${h.reflect ? `・反彈 ${h.reflect}` : ''}${h.reflectMiss ? '・閃開反彈' : ''}${h.ko ? '・倒下' : ''}${h.revive ? '・✨獻祭光環滿血復活' : ''}`;
       }
       BP.fx.push({ wx, wy, text, color: col, k: 0 });
       const fx = ev.kind === 'bleed' ? 'bleed' : h.heal != null ? 'heal' : h.shield != null ? 'belly' : h.dodge ? 'miss' : unitAt(ev.side, ev.cell).el;
@@ -745,6 +760,15 @@
   }
   function finishBattle() {
     BP.done = true;
+    if (BP.res.acquired) {   // 第 32 輪：收購成功跳出獲得的地牢卡牌
+      const c = G.cardOf(BP.res.rival.id), f = G.CARD_FX[c.fx];
+      modal(`<div class="mhead"><h2>🃏 獲得地牢卡牌</h2><button class="sm" data-closemodal>關閉</button></div>
+        <p>收購 <b>${BP.res.rival.name}</b>，獲得「<b>${f.name}</b>」（${(f.tag || G.CARD_KIND[f.kind].name)}）！</p>
+        <div class="dgrid one">${cardHtml(c, 'disabled')}</div>
+        <p class="muted">到「南極深淵 → 出戰準備」的收購卡牌選擇要不要帶進地牢。</p>
+        <div class="brow"><button class="primary" data-closemodal>太好了！</button></div>`);
+      toast(`獲得地牢卡牌「${f.name}」`);
+    }
     if (document.body.classList.contains('mob')) sheetUp('half');   // 第 28 輪：手機打完把結果面板拉上來
     BP.fx = []; BP.bursts = [];
     renderPanel();
@@ -796,11 +820,11 @@
         <div class="kv"><span>${R.spar ? '切磋獎金' : '金錢'}</span><b class="${R.gain < 0 ? 'bad' : 'good'}">${sgn(R.gain)}</b><span>經驗</span><b>每隻 +${R.xp}</b>
 <span>我的現金</span><b>${money(G.S.money)}</b></div>
         ${R.ups.length ? `<p class="good">升級：${R.ups.join('、')}</p>` : ''}
-        ${R.acquired ? `<p class="good"><b>收購成功！</b>${r.name} 成為分店，每天 +$${G.branchIncome(r)}。</p>` : ''}
+        ${R.acquired ? `<p class="good"><b>收購成功！</b>${r.name} 成為分店，每天 +$${G.branchIncome(r)}。</p>${rewardCard(r, true)}` : ''}
         <div class="brow"><button data-view="map">回地圖</button><button class="primary" data-prep>${w.owned ? '再切磋一次' : '再戰一次'}</button></div></section>`;
     }
     return `<section class="card"><h3>${ic('sword')}我方 vs ${r.name}</h3>
-        <p class="muted">${R.spar ? `切磋（贏 +$${G.sparReward(r)}）` : `收購戰（贏了就收購）${R.cut ? `・網軍：對方 HP -${Math.round(R.cut * 100)}%` : ''}`}・我方 ${R.start.ours.length} 隻 vs 對手 ${R.start.theirs.length} 隻</p>
+        <p class="muted">${R.spar ? `切磋（贏 +$${G.sparReward(r)}）` : `收購戰（贏了就收購）${R.rfx && G.sim.rivalFxList(R.rfx).length ? `・行銷：對方 ${G.sim.rivalFxList(R.rfx).join('、')}` : ''}`}・我方 ${R.start.ours.length} 隻 vs 對手 ${R.start.theirs.length} 隻</p>
         <p class="muted">播放速度用最上面的 1×／2×／4×，II 暫停。</p><div class="brow"><button data-bskip ${BP.done ? 'disabled' : ''}>跳過</button></div></section>
       ${result}<section class="card"><h3>戰鬥紀錄</h3><ul class="blog" id="blog"></ul></section>`;
   }
@@ -846,6 +870,7 @@
     if (UI.view === 'battle') updBattleLog();
     if (UI.view === 'abyss') updAbyss();
     abyssBar();
+    deckTip();
   }
   function dynUpdate() {
     corners();
@@ -986,6 +1011,7 @@
     if ('adive' in d) { if (G.abyss.start() !== 'ok') { toast(MSG.team); return; } UI.view = 'abyss'; abyssSt = G.abyss.run.state; renderPanel(); return; }
     if ('anext' in d) { G.abyss.next(); abyssSt = G.abyss.run && G.abyss.run.state; save(); renderPanel(); return; }
     if (d.apick) { G.abyss.pick(d.apick); abyssSt = G.abyss.run && G.abyss.run.state; renderPanel(); return; }
+    if ('deckclear' in d) { G.S.abyss = G.S.abyss || { best: 0, runs: 0 }; G.S.abyss.deck = []; save(); toast('已清空帶進地牢的卡牌'); renderPanel(); return; }
     if (d.acard) { const r = G.abyss.toggleCard(d.acard); if (r !== 'ok') toast(`最多帶 ${G.DECK_MAX} 張，先取消一張`); save(); renderPanel(); return; }
     if ('secret' in d) {
       const inp = $('#secretCode'), r = G.sim.secret(inp ? inp.value : '');

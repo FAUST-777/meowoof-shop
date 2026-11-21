@@ -490,11 +490,21 @@
     Object.keys(S.ads).forEach(id => { const a = G.ADS[id]; if (!a) return; o.n++; o.traffic += a.traffic || 0; o.spend += a.spend || 0; o.patience += a.patience || 0; });
     return o;
   };
-  // 第 29 輪：網軍——收購戰鬥時這家對手全體 HP 減少的比例
-  sim.rivalHpCut = function (rid) {
-    let pct = 0;
-    Object.keys(S.ads).forEach(id => { const a = G.ADS[id], cur = S.ads[id]; if (!a || !a.hpCut) return; if (a.rival === 'all' || cur.target === rid) pct += a.hpCut; });
-    return Math.min(0.5, pct);
+  // 第 32 輪：行銷投放中的廣告，對「全部未收購店家」收購戰鬥貓狗的效果（同種相加）
+  sim.rivalFx = function () {
+    const o = {};
+    Object.keys(S.ads || {}).forEach(id => { const a = G.ADS[id]; if (!a || !a.rv) return; Object.keys(a.rv).forEach(k => { o[k] = k === 'startHp' ? Math.min(o[k] || 1, a.rv[k]) : (o[k] || 0) + a.rv[k]; }); });
+    return o;
+  };
+  sim.rivalFxList = function (fx) {
+    fx = fx || sim.rivalFx(); const p = v => Math.round(v * 100) + '%', out = [];
+    if (fx.hpCut) out.push(`最大 HP -${p(fx.hpCut)}`);
+    if (fx.startHp) out.push(`開場 HP 剩 ${p(fx.startHp)}`);
+    if (fx.dmgCut) out.push(`傷害 -${p(fx.dmgCut)}`);
+    if (fx.defCut) out.push(`防禦 -${p(fx.defCut)}`);
+    if (fx.dodgeCut) out.push(`閃避 -${p(fx.dodgeCut)}`);
+    if (fx.healCut) out.push(`受到治療 -${p(fx.healCut)}`);
+    return out;
   };
   sim.buyAd = function (id, target, days) {
     const a = G.ADS[id];

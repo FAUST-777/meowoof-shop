@@ -69,6 +69,13 @@
         S.revived = true; t.hp = t.maxHp; t.st = {};
         return true;
       },
+      // 第 32 輪：不靠攻擊者也能算的防禦倍率（反彈用）
+      defFor(t) {
+        let dm = 1, s = t.side;
+        if (has(s, 'hex')) dm *= 1 + 0.02 * all.filter(x => x.side === 1 - s && x.hp > 0).reduce((a, x) => a + DEBUFFS.filter(k => x.st[k]).length, 0);
+        if (has(s, 'unity')) dm *= 1 + 0.02 * alive(s);
+        return dm;
+      },
       cdMul(u) {
         let c = 0;
         if (has(u.side, 'haste')) c += 0.2;
@@ -166,6 +173,7 @@
   // ---- 模擬整場（先算完，畫面再慢慢播）----
   function simulate(A, Bs, rand) {
     const sides = [A, Bs], events = [], kit = B.auraKit(A.concat(Bs));
+    const dodgeOf = t => Math.max(0, kit.dodge(t, t.talent === 'agile' ? 0.15 : 0) - ((t.rv && t.rv.dodgeCut) || 0));
     const alive = s => sides[s].filter(u => u.hp > 0);
     const rnd = () => 0.9 + rand() * 0.2;
     const snap = u => ({ side: u.side, cell: u.cell, hp: u.hp, st: JSON.parse(JSON.stringify(u.st)) });
@@ -196,7 +204,7 @@
         const hurtF = friends.filter(f => f.hp < f.maxHp || f.st.bleed);
         const targets = sk.area === 'heal1' ? (hurtF.length ? [hurtF.sort((a, b) => a.hp / a.maxHp - b.hp / b.maxHp)[0]] : [u]) : friends;
         targets.forEach(t => {
-          const amt = Math.round(atkOf(u) * sk.pow * rnd()), real = kit.heal(t, Math.min(amt, t.maxHp - t.hp));
+          const amt = Math.round(atkOf(u) * sk.pow * rnd() * (1 - ((t.rv && t.rv.healCut) || 0))), real = kit.heal(t, Math.min(amt, t.maxHp - t.hp));
           t.hp += real; const h = { side: t.side, cell: t.cell, heal: real };
           if (sk.area === 'heal1' && t.st.bleed) { delete t.st.bleed; h.cleanse = true; }
           ev.hits.push(h); touched.add(t);
@@ -221,8 +229,9 @@
           if (t.hp <= 0) return;
           touched.add(t);
           const h = { side: t.side, cell: t.cell };
-          if (rand() < kit.dodge(t, t.talent === 'agile' ? 0.15 : 0)) { h.dodge = true; ev.hits.push(h); return; }
+          if (rand() < dodgeOf(t)) { h.dodge = true; ev.hits.push(h); return; }
           let mul = kit.dmgMul(u, t, u.talent === 'agile' ? 0.15 : 0, true);
+          if (u.rv && u.rv.dmgCut) mul *= 1 - u.rv.dmgCut;   // 第 32 輪：黃仁燻代言
           const combo = G.COMBOS.find(c => c.el === u.el && t.st[c.st]);
           if (combo) { mul *= combo.mul; h.combo = combo.name; }
           if (u.talent === 'hunter' && t.hp < t.maxHp / 2) mul *= 1.35;
@@ -233,7 +242,15 @@
           const raw = Math.max(1, Math.round(atkOf(u) * sk.pow * mul * 60 / (60 + def) * rnd()));
           h.dmg = hurt(t, raw, h);
           // 肉肚護盾反彈
-          if (h.absorb) { const rf = Math.round(h.absorb * 0.25); if (rf > 0) { hurt(u, rf, {}); h.reflect = rf; } }
+          if (h.absorb) {
+            let rf = Math.round(h.absorb * 0.25);
+            // 第 32 輪：我方吃到的反彈可以閃避、也吃防禦（敵方照舊直接扣）
+            if (rf > 0 && u.side === 0) {
+              if (rand() < dodgeOf(u)) { rf = 0; h.reflectMiss = true; }
+              else rf = Math.max(1, Math.round(rf * 60 / (60 + (u.st.broken ? u.def * 0.5 : u.def) * kit.defFor(u))));
+            }
+            if (rf > 0) { hurt(u, rf, {}); h.reflect = rf; }
+          }
           h.ko = t.hp === 0;
           if (!h.ko && !h.revive) {
             // 附加狀態
@@ -306,8 +323,13 @@
     const S = G.S, r = rival(rid), w = S.world.shops[rid], spar = !!w.owned, stake = 0;
     const t = B.rivalTeam(r);
     const ours = build(0, B.ourMembers()), theirs = build(1, t.slots);
-    const cut = spar ? 0 : G.sim.rivalHpCut(rid);   // 第 29 輪：網軍——對方全體 HP 減少
-    if (cut) theirs.forEach(u => { u.maxHp = u.hp = Math.max(1, Math.round(u.maxHp * (1 - cut))); });
+    const rfx = spar ? {} : G.sim.rivalFx();   // 第 32 輪：行銷投放——全部未收購店家的戰鬥貓狗變弱
+    theirs.forEach(u => {
+      if (rfx.hpCut) u.maxHp = u.hp = Math.max(1, Math.round(u.maxHp * (1 - rfx.hpCut)));
+      if (rfx.startHp) u.hp = Math.max(1, Math.round(u.maxHp * rfx.startHp));
+      if (rfx.defCut) u.def = Math.round(u.def * (1 - rfx.defCut));
+      u.rv = rfx;
+    });
     const start = { ours: ours.map(u => Object.assign({}, u, { st: {} })), theirs: theirs.map(u => Object.assign({}, u, { st: {} })) };
     const res = simulate(ours, theirs, Math.random);
     const win = res.winner === 0;
@@ -322,7 +344,7 @@
       const b = p.bt; b.exp += xp;
       while (b.lvl < G.MAX_LV && b.exp >= G.expNeed(b.lvl)) { b.exp -= G.expNeed(b.lvl); b.lvl++; if (!ups.includes(p.name)) ups.push(p.name); }
     });
-    return { rival: r, start, events: res.events, win, gain, acquired, xp, ups, stake, spar, cut };
+    return { rival: r, start, events: res.events, win, gain, acquired, xp, ups, stake, spar, rfx };
   };
 
   // 自動配置：挑最強 5 隻再排位置

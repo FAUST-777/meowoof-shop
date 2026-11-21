@@ -519,3 +519,14 @@ table.fin small { color: var(--muted); margin-left: 2px; }
 .eff.k-mech { background: #1f3d6b; color: #cfe6ff; }
 .eff.k-aura { background: #6b3a12; color: #ffe0c0; }
 .eff.k-power { background: #6b1a20; color: #ffd0d0; }
+/* 第 32 輪：整備畫面卡牌張數置頂、收購獎勵卡牌、清空卡片 */
+#deckTip { position: absolute; z-index: 4; top: 8px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 6px; flex-wrap: wrap; justify-content: center; max-width: calc(100% - 100px); padding: 5px 12px; background: rgba(20, 14, 40, .9); color: #fff; border: 2px solid #ffd166; box-shadow: 3px 3px 0 #000; font-size: 14px; pointer-events: none; }
+#deckTip b { color: #ffd166; font-size: 16px; }
+#deckTip small { color: #b9addb; }
+#deckTip i { font-style: normal; font-size: 11px; padding: 0 5px; background: #4a2f80; }
+#deckTip i.k-mech { background: #1f3d6b; } #deckTip i.k-aura { background: #6b3a12; } #deckTip i.k-power { background: #6b1a20; }
+.deckcard h3 button { margin-left: auto; }
+.dgrid.one { grid-template-columns: minmax(0, 260px); }
+.dcard[disabled] { cursor: default; opacity: 1; }
+.reward { margin: 6px 0; }
+@media (max-width: 820px) { #deckTip { top: 40px; max-width: calc(100% - 12px); font-size: 12px; } #deckTip b { font-size: 14px; } }
