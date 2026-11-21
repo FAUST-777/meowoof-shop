@@ -12,6 +12,44 @@
   A.bossOf = f => G.BOSS_ORDER[(f / 5 - 1) % G.BOSS_ORDER.length];
   A.best = () => (G.S.abyss && G.S.abyss.best) || 0;
 
+  // ---------------- 第 28 輪：地牢卡牌 ----------------
+  A.cards = () => G.RIVALS.filter(r => G.S.world.shops[r.id] && G.S.world.shops[r.id].owned).map(r => G.cardOf(r.id));
+  // 帶進地牢的牌（存在 S.abyss.deck；還沒選過＝自動帶前 10 張）
+  A.deck = function () {
+    const own = A.cards().map(c => c.id), ab = G.S.abyss || (G.S.abyss = { best: 0, runs: 0 });
+    if (!ab.deck) return own.slice(0, G.DECK_MAX);
+    return ab.deck.filter(id => own.includes(id)).slice(0, G.DECK_MAX);
+  };
+  A.toggleCard = function (id) {
+    const ab = G.S.abyss || (G.S.abyss = { best: 0, runs: 0 }), d = A.deck();
+    const i = d.indexOf(id);
+    if (i >= 0) d.splice(i, 1);
+    else if (d.length >= G.DECK_MAX) return 'deckfull';
+    else d.push(id);
+    ab.deck = d;
+    return 'ok';
+  };
+  const bf = k => (A.run && A.run.buffs[k]) || 0;   // 已觸發的效果（同種疊加的次數）
+  A.buffList = () => (A.run ? Object.keys(A.run.buffs).filter(k => A.run.buffs[k]).map(k => ({ fx: k, n: A.run.buffs[k] })) : []);
+  const cdMul = () => Math.max(0.3, Math.pow(1 - G.CARD_FX.cd.v, bf('cd')));
+  // 這層開打前：從剩下的牌抽 3 張讓玩家選 1 張（沒牌就直接開打）
+  function beginFloor() {
+    const R = A.run;
+    if (R.pool.length) {
+      R.choices = R.pool.slice().sort(() => Math.random() - 0.5).slice(0, 3);
+      R.state = 'pick';
+      R.log.unshift({ side: 2, text: `── 第 ${R.floor} 層開打前：抽 ${R.choices.length} 張卡牌選 1 張 ──` });
+    } else spawnFloor();
+  }
+  A.pick = function (id) {
+    const R = A.run; if (!R || R.state !== 'pick' || !R.choices.includes(id)) return;
+    const c = G.cardOf(id), fx = G.CARD_FX[c.fx];
+    R.buffs[c.fx] = (R.buffs[c.fx] || 0) + 1;
+    R.pool = R.pool.filter(x => x !== id); R.used.push(id); R.choices = null;
+    R.log.unshift({ side: 2, text: `🃏 ${c.city}之牌【${fx.name}】：${fx.desc}` });
+    spawnFloor();
+  };
+
   let uid = 1;
   const rnd = () => 0.9 + Math.random() * 0.2;
   const tiles = (u, x, y) => { const s = u.size, out = []; for (let i = 0; i < s; i++) for (let j = 0; j < s; j++) out.push([x + i, y + j]); return out; };
@@ -30,11 +68,12 @@
   function petUnit(p, cell, carry) {
     const st = B.stats(p.bt);
     let atk = st.atk; if (p.bt.talent === 'loyal') atk = Math.round(atk * 1.15);
+    const maxHp = Math.round(st.maxHp * (1 + G.CARD_FX.hp.v * bf('hp'))), def = Math.round(st.def * (1 + G.CARD_FX.def.v * bf('def')));
     const col = Math.floor(cell / 3), row = cell % 3, tx = col === 0 ? 1 : 0, ty = 2 + row * 2;
     return {
       id: uid++, pid: p.id, side: 0, kind: 'pet', name: p.name, species: p.species, coat: p.coat, role: p.role || 'service', lvl: p.bt.lvl,
-      el: p.bt.el, skill: p.bt.skill, talent: p.bt.talent, atk, def: st.def, maxHp: st.maxHp, hp: carry == null ? st.maxHp : carry,
-      size: 1, tx, ty, x: tx, y: ty, spd: PET_SPD, cdMax: PET_CD, cd: 0.4 + cell * 0.12, st: {}, face: 1, anim: Math.random() * 3, nAct: 0,
+      el: p.bt.el, skill: p.bt.skill, talent: p.bt.talent, atk, def, maxHp, hp: carry == null ? maxHp : Math.min(maxHp, carry),
+      size: 1, tx, ty, x: tx, y: ty, spd: PET_SPD, cdMax: PET_CD * cdMul(), cd: (0.4 + cell * 0.12) * cdMul(), st: bf('shield') ? { shield: Math.round(maxHp * G.CARD_FX.shield.v * bf('shield')) } : {}, face: 1, anim: Math.random() * 3, nAct: 0,
     };
   }
   function monUnit(type, f, tx, ty, boss) {
@@ -71,28 +110,40 @@
     G.S.abyss = G.S.abyss || { best: 0, runs: 0 };
     G.S.abyss.runs = (G.S.abyss.runs || 0) + 1;
     const team = G.S.team.slots.map((id, cell) => (id == null ? null : { pid: id, cell })).filter(Boolean);
-    A.run = { floor: 1, team, carry: {}, earned: 0, log: [], state: 'fight' };
-    spawnFloor();
+    const deck = A.deck();
+    A.run = { floor: 1, team, carry: {}, earned: 0, log: [], state: 'fight', units: [], fx: [], bursts: [], buffs: {}, pool: deck.slice(), used: [], choices: null };
+    beginFloor();
     return 'ok';
   };
   A.next = function () {
     const R = A.run; if (!R || R.state !== 'clear') return;
-    R.floor++; spawnFloor();
+    R.floor++; beginFloor();
   };
   A.end = function () { A.run = null; };
 
   function clearFloor() {
     const R = A.run, f = R.floor, S = G.S;
     R.state = 'clear';
-    const gain = G.abyssReward(f), xp = G.abyssXp(f);
+    const gain = Math.round(G.abyssReward(f) * (1 + G.CARD_FX.gold.v * bf('gold'))), xp = Math.round(G.abyssXp(f) * (1 + G.CARD_FX.xp.v * bf('xp')));
     G.sim.spendBattle(gain); R.earned += gain; R.gain = gain; R.xp = xp;
     S.abyss.best = Math.max(S.abyss.best || 0, f);
     R.units.filter(u => u.side === 0).forEach(u => {
-      R.carry[u.pid] = u.hp > 0 ? Math.min(u.maxHp, Math.round(u.hp + u.maxHp * G.ABYSS_REST)) : 0;
+      R.carry[u.pid] = u.hp > 0 ? Math.min(u.maxHp, Math.round(u.hp + u.maxHp * (G.ABYSS_REST + G.CARD_FX.heal.v * bf('heal')))) : 0;
       const p = S.pets.find(q => q.id === u.pid); if (!p) return;
       const b = p.bt; b.exp += xp;
       while (b.lvl < G.MAX_LV && b.exp >= G.expNeed(b.lvl)) { b.exp -= G.expNeed(b.lvl); b.lvl++; if (!R.ups.includes(p.name)) R.ups.push(p.name); }
     });
+    // 卡牌「九命不死」：倒下的（包含前幾層倒下的）復活
+    if (bf('revive')) {
+      const back = [];
+      R.team.forEach(({ pid }) => {
+        if (R.carry[pid] !== 0) return;
+        const p = S.pets.find(q => q.id === pid); if (!p) return;
+        R.carry[pid] = Math.max(1, Math.round(B.stats(p.bt).maxHp * (1 + G.CARD_FX.hp.v * bf('hp')) * Math.min(1, G.CARD_FX.revive.v * bf('revive'))));
+        back.push(p.name);
+      });
+      if (back.length) R.log.unshift({ side: 2, text: `✚ 九命不死：${back.join('、')} 復活了` });
+    }
     R.log.unshift({ side: 2, text: `第 ${f} 層清空！+$${gain}，每隻 +${xp} 經驗${R.ups.length ? `（升級：${R.ups.join('、')}）` : ''}` });
   }
 
@@ -130,7 +181,7 @@
   }
 
   // ---------------- 出手 ----------------
-  const atkOf = u => (u.st.shave ? u.atk * G.SHAVE : u.atk);
+  const atkOf = u => (u.st.shave ? u.atk * G.SHAVE : u.atk) * (u.side === 0 ? 1 + G.CARD_FX.atk.v * bf('atk') : 1);
   const center = u => [u.x + u.size / 2 - 0.5, u.y + u.size / 2 - 0.5];
   function fx(t, text, color, kind, burstColor) {
     const [x, y] = center(t), R = A.run;
@@ -151,7 +202,7 @@
   function strike(u, t, pow, stId, chance, parts) {
     if (t.hp <= 0) return;
     t.flash = 0.3;
-    if (t.talent === 'agile' && Math.random() < 0.15) { fx(t, 'MISS', '#b9b4c9', 'miss'); parts.push(`${t.name} 閃開`); return; }
+    if (Math.random() < (t.talent === 'agile' ? 0.15 : 0) + (t.side === 0 ? G.CARD_FX.dodge.v * bf('dodge') : 0)) { fx(t, 'MISS', '#b9b4c9', 'miss'); parts.push(`${t.name} 閃開`); return; }
     let mul = 1;
     const combo = G.COMBOS.find(c => c.el === u.el && t.st[c.st]);
     if (combo) mul *= combo.mul;

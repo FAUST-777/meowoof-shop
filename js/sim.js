@@ -165,7 +165,7 @@
   function rollCandidates() {
     const sp = G.FACTIONS[S.faction].species;
     const lvl = S.world ? 1 + Math.floor(sim.ownedCount() * 0.6) : 1; // 收購越多，應徵者等級越高
-    S.cand = [];
+    S.cand = (S.cand || []).filter(c => c.free);   // 第 28 輪：神秘模式員工換一批也會留著
     for (let i = 0; i < 4; i++) S.cand.push(G.makePet(pick(sp), { lvl }));
   }
 
@@ -712,6 +712,19 @@
   };
 
   sim.setRole = function (id, role) { const p = petById(id); if (p) p.role = role; };
+  // 第 28 輪：神秘模式——密碼正確：現金 +100 萬、招募區多 5 位能力值全滿、招募費 0 的員工
+  sim.secret = function (code) {
+    if (String(code).trim() !== G.SECRET.code) return 'code';
+    S.money += G.SECRET.money;
+    const lvl = 1 + Math.floor(sim.ownedCount() * 0.6);
+    const vip = G.SECRET.pets.map(([name, species]) => {
+      const p = G.makePet(species, { lo: 5, hi: 5, traitChance: 0, lvl });
+      p.name = name; p.free = true;
+      return p;
+    });
+    S.cand = vip.concat(S.cand || []);
+    return 'ok';
+  };
   sim.reroll = function () {
     if (S.freeRolls > 0) { S.freeRolls--; rollCandidates(); return 'ok'; }
     if (S.money < G.REROLL_COST) return 'money';

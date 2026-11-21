@@ -166,7 +166,7 @@ window.G = window.G || {};
       role: o.role || (stats.cash > stats.pet ? 'cashier' : 'service'),
     };
   };
-  G.hireCost = p => p.wage * 3;
+  G.hireCost = p => (p.free ? 0 : p.wage * 3);   // 第 28 輪：神秘模式員工招募費 0
 
   // ---- 客人外觀 ----
   const SKINS = ['#f6d7b8', '#eec39a', '#d9a47a', '#b97d55', '#8d5a3b'];
@@ -412,6 +412,29 @@ window.G = window.G || {};
   G.abyssReward = f => Math.round((30 + 25 * f) * (1 + 0.08 * f) * (f % 5 === 0 ? 3 : 1));   // 每層獎金，Boss 層 ×3
   G.abyssXp = f => Math.round((18 + f * 9) * (f % 5 === 0 ? 2 : 1));
   G.ABYSS_REST = 0.15;   // 過一層：活著的隊員回 15% 最大 HP（倒下的這趟不能再上）
+  // 第 28 輪：地牢卡牌——每收購一家店得到一張（卡牌效果依店家順序輪流），出戰前選最多 10 張帶進去；
+  // 每層開打前從帶的牌隨機抽 3 張選 1 張，效果一直生效到離開地牢（同種可疊加）
+  G.DECK_MAX = 10;
+  G.CARD_FX = {
+    heal:   { name: '療癒溫泉', icon: '♨', desc: '全體每通過一層，回復 33% 最大 HP', v: 0.33 },
+    revive: { name: '九命不死', icon: '✚', desc: '全體每通過一層，倒下的隊員復活 1 次（回 30% HP）', v: 0.3 },
+    atk:    { name: '利爪強化', icon: '⚔', desc: '全體攻擊傷害 +15%', v: 0.15 },
+    dodge:  { name: '貓步輕盈', icon: '💨', desc: '全體閃避率 +8%', v: 0.08 },
+    cd:     { name: '急速連擊', icon: '⏱', desc: '全體技能冷卻 -20%', v: 0.2 },
+    def:    { name: '厚毛護甲', icon: '🛡', desc: '全體防禦 +20%', v: 0.2 },
+    hp:     { name: '罐罐補給', icon: '❤', desc: '全體最大 HP +15%', v: 0.15 },
+    shield: { name: '肚肚護盾', icon: '◈', desc: '每層開場全體獲得護盾（20% 最大 HP）', v: 0.2 },
+    gold:   { name: '招財貓爪', icon: '$', desc: '每層獎金 +30%', v: 0.3 },
+    xp:     { name: '修行肉球', icon: '★', desc: '每層經驗 +50%', v: 0.5 },
+  };
+  G.CARD_ORDER = ['heal', 'revive', 'atk', 'dodge', 'cd', 'def', 'hp', 'shield', 'gold', 'xp'];
+  G.cardOf = rid => { const i = G.RIVALS.findIndex(r => r.id === rid), r = G.RIVALS[i]; return { id: rid, fx: G.CARD_ORDER[i % G.CARD_ORDER.length], shop: r.name, city: r.city }; };
+
+  // 第 28 輪：神秘模式（設定裡輸入密碼）
+  G.SECRET = {
+    code: '7777777', money: 1000000,
+    pets: [['黃仁勳', 'dog'], ['基金經理人', 'dog'], ['不夜城大V', 'dog'], ['芒果果', 'cat'], ['哄成胚胎', 'cat']],
+  };
 })();
 
 // ================= 第 6 輪：行銷投放、貓狗改造（付費）=================

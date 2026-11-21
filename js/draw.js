@@ -778,6 +778,15 @@
   // fill：桌機世界地圖不取整數倍，直接撐滿（第 16 輪：拉大視窗不會留一大圈空白）
   D.layout = function (w, h, mobile, zoom, fill) {
     const dpr = Math.min(3, window.devicePixelRatio || 1);
+    // 第 28 輪：手機整張塞進主畫面（不再左右捲動），雙指放大改用 CSS 縮放；zoom＝放大倍率，畫布解析度跟著提高才不糊
+    if (mobile) {
+      const css = Math.max(0.3, Math.min(w / AW, h / AH));
+      K = Math.max(1, Math.min(Math.round(css * dpr * Math.max(1, zoom || 1)), Math.floor(4096 / Math.max(AW, AH))));
+      cv.width = R(AW * K); cv.height = R(AH * K);
+      cv.style.width = AW * css + 'px'; cv.style.height = AH * css + 'px';
+      vctx = cv.getContext('2d');
+      return { cssW: AW * css, cssH: AH * css, unit: css };
+    }
     const fit = Math.min(w / AW, mobile ? Infinity : h / AH) * dpr;
     K = mobile ? Math.max(2, R(fit)) + (zoom || 0) : fill ? Math.max(1, fit) : Math.max(1, Math.floor(fit));   // zoom：手機放大級數（每級 +1 倍像素）
     cv.width = R(AW * K); cv.height = R(AH * K);

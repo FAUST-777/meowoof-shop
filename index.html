@@ -47,10 +47,9 @@
   <main>
     <div id="stage">
       <button class="foldbtn" data-fold title="折疊主畫面">▲</button>
-      <div class="zoombtns"><button data-zoom="-1">－</button><button data-zoom="1">＋</button></div>
+      <div class="zoombtns"><button data-zoom="-1" title="縮小">－</button><button data-zoom="1" title="放大">＋</button><button data-zoom="0" class="z0" title="看全部" hidden>全</button></div>
       <div id="boardScroll"><div id="board">
         <canvas id="cv"></canvas>
-        <div id="camTip" hidden></div>
         <div class="corner tl" id="cTL"></div><div class="corner tr" id="cTR"></div>
         <div class="corner bl" id="cBL"></div><div class="corner br" id="cBR"></div>
       </div></div>
@@ -59,9 +58,11 @@
       <div id="placebar" hidden></div>
       <div id="abyssBar" hidden></div>
       <div id="infoBoard" hidden></div>
+      <div id="camTip" hidden></div>
       <div id="toast" hidden></div>
     </div>
     <aside id="panel">
+      <button class="sheetbar" data-sheet title="拉動或點一下調整面板高度"><i></i><span id="sheetLbl"></span></button>
       <nav class="tabs">
         <button data-tab="shop">店況</button>
         <button data-tab="build">建造</button>
@@ -69,7 +70,7 @@
         <button data-tab="hire">招募</button>
         <button data-tab="fin">財報</button>
       </nav>
-      <div id="tabBody"></div>
+      <div id="pscroll"><div id="tabBody"></div></div>
     </aside>
   </main>
 </div>

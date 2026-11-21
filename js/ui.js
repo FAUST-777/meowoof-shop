@@ -95,6 +95,8 @@
         <a class="donate" href="${G.DONATE_URL}" target="_blank" rel="noopener noreferrer">PayPal 斗內作者</a>${G.OTHER_GAMES}` : ''}
       <h3>存檔</h3><p class="muted">存檔放在這台裝置的瀏覽器裡。要換手機或電腦玩，先在這裡匯出，再到另一台匯入。</p>
       ${saveBox()}
+      <h3>神秘模式</h3><p class="muted">知道密碼的人才進得去。</p>
+      <div class="brow secretrow"><input id="secretCode" type="password" inputmode="numeric" autocomplete="off" placeholder="輸入密碼"><button class="primary" data-secret>啟動</button></div>
       <h3>重置遊戲</h3><p class="muted">清掉這台裝置的遊戲紀錄，從選陣營重新開始（無法復原，要留的話先匯出存檔）。</p>
       <div class="brow"><button class="danger" data-hardreset>重置遊戲紀錄</button></div>`);
   }
@@ -179,11 +181,12 @@
     const open = !!G.settings.cgOpen;
     $('#stage').classList.toggle('cgopen', open);
     // 手機：主畫面整個折疊（同天空裂洞的戰鬥畫面折疊），狀態記在設定
-    const fold = !!G.settings.stageFold;
+    const fold = false;   // 第 28 輪：手機主畫面常駐（面板改成可拉動高度），不再折疊
     $('#stage').classList.toggle('folded', fold);
     $('[data-fold]').textContent = fold ? '▼ 展開畫面' : '▲';
     $('[data-fold]').title = fold ? '展開主畫面' : '折疊主畫面';
     $('[data-cgtog]').textContent = open ? '收起經營數據 ▲' : '展開經營數據（金流／成本／營運／店況）▼';
+    $('#panel').classList.toggle('cgopen', open);
     fitStage();
   }
   function setBrand() { const t = G.shopTitle(G.S); $('.brand').textContent = t; document.title = t; }
@@ -548,10 +551,24 @@
         <p class="muted">進場後前列站最左邊第二排、後列站最左邊。技能照舊：單體技打身邊一隻，打整排／整列的技能改成打身邊十字所有敵人；療癒、護盾隨時可以放。</p>
         <p class="tipline">直接點左邊戰場上的格子（或格子旁的頭貼鈕），就能從列表挑誰上場。</p></section>
       ${teamCard()}
+      ${deckCard()}
       <section class="card">${can !== 'ok' ? `<p class="bad">至少要派 1 隻上場</p>` : ''}
         <button class="primary big" data-adive ${can !== 'ok' ? 'disabled' : ''}>進入深淵！</button>
         <button class="big2" data-view="map">返回地圖</button></section>`;
   }
+  // 第 28 輪：地牢卡牌
+  const cardHtml = (c, attr, cls) => { const f = G.CARD_FX[c.fx]; return `<button class="dcard fx-${c.fx} ${cls || ''}" ${attr}><span class="dci">${f.icon}</span><b>${f.name}</b><small class="dcs">${c.city}之牌</small><small>${f.desc}</small></button>`; };
+  function deckCard() {
+    const own = G.abyss.cards(), deck = G.abyss.deck(), lock = G.RIVALS.length - own.length;
+    const list = own.map(c => cardHtml(c, `data-acard="${c.id}"`, deck.includes(c.id) ? 'on' : '')).join('');
+    return `<section class="card deckcard"><h3>🃏 收購卡牌（帶 ${deck.length}/${G.DECK_MAX} 張）</h3>
+        <p class="muted">每收購一家店得到一張該店的地牢牌。點卡牌選要帶的（最多 ${G.DECK_MAX} 張）。每層開打前從帶的牌隨機抽 3 張選 1 張，效果一直生效到離開地牢，同種可以疊加。</p>
+        ${own.length ? `<div class="dgrid">${list}</div>` : '<p class="warn">還沒有卡牌：先去收購店家！</p>'}
+        ${lock ? `<p class="muted">還有 ${lock} 張沒拿到（收購更多店家解鎖）</p>` : ''}
+        <details class="fxall"><summary>全部卡牌功能一覽</summary><ul>${G.CARD_ORDER.map(k => `<li><b>${G.CARD_FX[k].icon} ${G.CARD_FX[k].name}</b>：${G.CARD_FX[k].desc}<small>（${G.RIVALS.filter((r, i) => G.CARD_ORDER[i % G.CARD_ORDER.length] === k).map(r => r.city).join('、')}）</small></li>`).join('')}</ul></details></section>`;
+  }
+  const buffsHtml = () => { const b = G.abyss.buffList(); return b.length ? `<div class="effs">${b.map(x => `<span class="eff">${G.CARD_FX[x.fx].icon} ${G.CARD_FX[x.fx].name}${x.n > 1 ? ' ×' + x.n : ''}</span>`).join('')}</div>` : '<p class="muted">還沒有觸發卡牌效果</p>'; };
+  const pickHtml = R => R.choices.map(id => cardHtml(G.cardOf(id), `data-apick="${id}"`)).join('');
   function abyssPanel() {
     const R = G.abyss.run; if (!R) return '';
     const f = R.floor, boss = f % 5 === 0;
@@ -563,11 +580,12 @@
     else if (R.state === 'dead') act = `<section class="card result lose"><h3>全滅……</h3>
         <div class="kv"><span>停在</span><b>B${f}</b><span>這趟共賺</span><b class="good">$${R.earned}</b><span>最深紀錄</span><b>B${G.abyss.best()}</b></div>
         <div class="brow"><button data-aretreat>回地圖</button><button class="primary" data-aprep>再挑戰一次</button></div></section>`;
+    else if (R.state === 'pick') act = `<section class="card result"><h3>🃏 第 ${f} 層開打前：選 1 張卡牌</h3><div class="dgrid">${pickHtml(R)}</div><p class="muted">剩下 ${R.pool.length} 張牌可抽</p></section>`;
     else act = `<section class="card"><p class="muted">播放速度用最上面的 1×／2×／4×，II 暫停。</p><div class="brow"><button data-aretreat>放棄這層・撤退</button></div></section>`;
     return `<section class="card"><h3>🏰 ${G.ABYSS.name} B${f}${boss ? `・Boss ${G.BOSSES[G.abyss.bossOf(f)].name}` : ''}</h3>
         <div class="kv"><span>這趟共賺</span><b class="good">$${R.earned}</b><span>最深紀錄</span><b>B${G.abyss.best()}</b></div>
         ${boss ? `<p class="warn">${G.BOSSES[G.abyss.bossOf(f)].desc}</p>` : ''}</section>
-      ${act}<section class="card"><h3>隊員</h3><div id="ateam">${abyssTeam()}</div></section>
+      ${act}<section class="card"><h3>本趟卡牌效果</h3>${buffsHtml()}</section><section class="card"><h3>隊員</h3><div id="ateam">${abyssTeam()}</div></section>
       <section class="card"><h3>戰鬥紀錄</h3><ul class="blog" id="alog"></ul></section>`;
   }
   function abyssTeam() {
@@ -583,11 +601,14 @@
   }
   function abyssBar() {
     const el = $('#abyssBar'), R = UI.view === 'abyss' && G.abyss.run, st = R ? R.state : '';
-    if (el.dataset.st === st) return;
-    el.dataset.st = st;
+    const key = st + (R ? R.floor : '');
+    if (el.dataset.st === key) return;
+    el.dataset.st = key;
     el.hidden = !R || st === 'fight';
     if (st === 'clear') el.innerHTML = `<button data-aretreat>撤退</button><button class="primary" data-anext>下一層 ▼</button>`;
     else if (st === 'dead') el.innerHTML = `<button data-aretreat>回地圖</button><button class="primary" data-aprep>再挑戰</button>`;
+    else if (st === 'pick') el.innerHTML = `<div class="apick"><div class="aptitle">🃏 B${R.floor} 開打前：選 1 張卡牌</div><div class="aprow">${pickHtml(R)}</div></div>`;
+    el.classList.toggle('picking', st === 'pick');
   }
 
   function prepPanel() {
@@ -692,6 +713,7 @@
   }
   function finishBattle() {
     BP.done = true;
+    if (document.body.classList.contains('mob')) sheetUp('half');   // 第 28 輪：手機打完把結果面板拉上來
     BP.fx = []; BP.bursts = [];
     renderPanel();
   }
@@ -778,8 +800,14 @@
     if (info) { const h = modWorkHtml(); if ($('#infoBoard').innerHTML !== h) $('#infoBoard').innerHTML = h; }
     $('#stage').classList.toggle('battle', UI.view === 'prep' || UI.view === 'battle' || UI.view === 'map' || UI.view === 'aprep' || UI.view === 'abyss');   // 地圖也收起四角（世界地圖邊角有陸地）
     $('#stage').classList.toggle('mapv', UI.view === 'map');
-    const fl = UI.view === 'shop' && UI.tab === 'build';   // 第 20 輪：手機建造分頁——店面懸浮在上方，改裝潢、擺家具都看得到
-    if ($('#stage').classList.contains('float') !== fl) { $('#stage').classList.toggle('float', fl); fitStage(); }
+    // 第 28 輪：手機主畫面常駐上方（取代第 20 輪的建造懸浮）；換畫面就把縮放還原、面板調到合適高度
+    $('#panel').classList.toggle('shopv', shop);
+    if (PZ.view !== UI.view) {
+      const was = PZ.view; PZ.view = UI.view; pzReset(PZ_DEF[UI.view]);
+      if (['map', 'prep', 'aprep'].includes(UI.view)) sheetUp('half');
+      if ((UI.view === 'battle' || UI.view === 'abyss') && was) setSheet('min');
+      requestAnimationFrame(fitStage);
+    }
     placebar();
     if ((UI.view === 'map' || UI.view === 'abyss') !== layoutMap) { layoutMap = UI.view === 'map' || UI.view === 'abyss'; fitStage(); }   // 世界地圖用不同的縮放（撐滿）
     dynUpdate();
@@ -874,8 +902,9 @@
       UI.noSave = false; G.sim.newGame(d.faction, nm); setBrand(); closeModal(); UI.speed = 1; UI.view = 'shop'; UI.tab = 'shop'; UI.sel = null; UI.rival = null; BP = null; setTool(null); renderPanel(); save(); return; }
     if (d.view) { if (tutLocked(d.view)) return; setView(d.view); return; }
     if (d.zoom) {
-      const z = Math.min(3, Math.max(0, (G.settings.zoomLv || 0) + +d.zoom));
-      G.settings.zoomLv = z; saveSettings(); fitStage(); toast(z ? `畫面放大 ${z} 級（左右滑動看全店）` : '畫面恢復原尺寸'); return;
+      // 第 28 輪：放大縮小以畫面中心為準（也可以雙指縮放、雙擊放大）
+      if (+d.zoom === 0) { pzReset(); fitStage(); return; }
+      pzZoom(PZ.s * (+d.zoom > 0 ? 1.5 : 1 / 1.5), PZ.W / 2, PZ.H / 2); return;
     }
     if ('fold' in d) { G.settings.stageFold = !G.settings.stageFold; saveSettings(); applyCg(); return; }
     if ('cgtog' in d) { G.settings.cgOpen = !G.settings.cgOpen; saveSettings(); applyCg(); return; }
@@ -888,7 +917,7 @@
     if ('impok' in d) { importApply(); return; }
     if (d.tab && tutLocked(d.tab)) return;
     if (d.tab === 'build' && G.S.tut === 2) { G.sim.setTut(3); save(); }
-    if (d.tab) { UI.tab = d.tab; if (d.tab !== 'build') setTool(null); fireArm = null; resetArm = false; renderPanel(); return; }
+    if (d.tab) { if (UI.tab === d.tab || (G.settings.sheet || 'min') === 'min') sheetUp('half'); UI.tab = d.tab; if (d.tab !== 'build') setTool(null); fireArm = null; resetArm = false; renderPanel(); return; }
     if (d.speed != null) { UI.speed = +d.speed; hud(); return; }
     if (d.fstyle != null) { UI.fstyle = d.fstyle; if (UI.tool && UI.tool !== 'remove') setTool(null); renderPanel(); return; }
     if (d.deco) { const [k, v] = d.deco.split(':'); const r = G.sim.setDeco(k, v); if (r === 'ok') { save(); toast(k === 'reset' ? `恢復預設 -$${G.DECO_RESET}` : `${G.DECO[k].name}換好了 -$${G.DECO[k].cost}`); } else if (r !== 'same') toast(r === 'build' ? '要先進入建構模式' : MSG[r] || r); renderPanel(); return; }
@@ -922,8 +951,16 @@
     // 地圖／戰鬥
     if (d.rival) { UI.rival = d.rival; renderPanel(); return; }
     if ('aprep' in d) { G.abyss.end(); if (!G.S.team.slots.some(x => x != null)) B.autoTeam(); UI.view = 'aprep'; renderPanel(); return; }
-    if ('adive' in d) { if (G.abyss.start() !== 'ok') { toast(MSG.team); return; } UI.view = 'abyss'; abyssSt = 'fight'; renderPanel(); return; }
-    if ('anext' in d) { G.abyss.next(); abyssSt = 'fight'; save(); renderPanel(); return; }
+    if ('adive' in d) { if (G.abyss.start() !== 'ok') { toast(MSG.team); return; } UI.view = 'abyss'; abyssSt = G.abyss.run.state; renderPanel(); return; }
+    if ('anext' in d) { G.abyss.next(); abyssSt = G.abyss.run && G.abyss.run.state; save(); renderPanel(); return; }
+    if (d.apick) { G.abyss.pick(d.apick); abyssSt = G.abyss.run && G.abyss.run.state; renderPanel(); return; }
+    if (d.acard) { const r = G.abyss.toggleCard(d.acard); if (r !== 'ok') toast(`最多帶 ${G.DECK_MAX} 張，先取消一張`); save(); renderPanel(); return; }
+    if ('secret' in d) {
+      const inp = $('#secretCode'), r = G.sim.secret(inp ? inp.value : '');
+      if (r !== 'ok') { toast('密碼不對'); return; }
+      save(); closeModal(); UI.view = 'shop'; UI.tab = 'hire'; renderPanel(); toast('🔮 神秘模式啟動！現金 +$1,000,000，招募區來了 5 位傳奇員工');
+      return;
+    }
     if ('aretreat' in d) { const R = G.abyss.run; if (R && R.earned) toast(`撤退！這趟共賺 $${R.earned}`); G.abyss.end(); UI.rival = 'abyss'; save(); setView('map'); return; }
     if ('prep' in d) { if (!G.S.team.slots.some(x => x != null)) B.autoTeam(); UI.view = 'prep'; BP = null; renderPanel(); return; }
     if ('auto' in d) { B.autoTeam(); renderPanel(); save(); return; }
@@ -1037,16 +1074,129 @@
   function fitStage() {
     const st = $('#stage'), mobile = window.innerWidth <= 820;
     st.classList.toggle('mobile', mobile);
-    // 手機：四角數據搬到畫面下方；桌機：放回畫面四角
+    document.body.classList.toggle('mob', mobile);
+    // 手機：四角數據搬到下方面板裡；桌機：放回畫面四角
     const home = mobile ? $('#cgrid') : $('#board');
     ['cTL', 'cTR', 'cBL', 'cBR'].forEach(id => { const el = $('#' + id); if (el.parentNode !== home) home.appendChild(el); });
-    const fill = (UI.view === 'map' || UI.view === 'abyss') && !mobile;   // 第 27 輪：深淵也撐滿   // 第 16 輪：桌機世界地圖撐滿
-    const r = D.layout(st.clientWidth - (fill ? 16 : 8), st.clientHeight - (fill ? 16 : 8), mobile, mobile ? G.settings.zoomLv || 0 : 0, fill);
+    const cgHome = mobile ? $('#pscroll') : st;   // 第 28 輪：經營數據開關搬進面板，不佔主畫面
+    ['.cgtog', '#cgrid'].forEach(q => { const el = $(q); if (el.parentNode !== cgHome) cgHome.insertBefore(el, mobile ? $('#tabBody') : $('#placebar')); });
     const bd = $('#board');
-    bd.style.width = r.cssW + 'px'; bd.style.height = r.cssH + 'px';
-    bd.style.setProperty('--u', r.unit + 'px');
-    if (mobile) { const sc = $('#boardScroll'); sc.scrollLeft = (sc.scrollWidth - sc.clientWidth) / 2; }
+    if (mobile) {
+      const sc = $('#boardScroll');
+      if (!sc.clientWidth || !sc.clientHeight) return;
+      const want = PZ.want; if (want) PZ.tier = pzTier(want);
+      const r = D.layout(sc.clientWidth - 6, sc.clientHeight - 6, true, PZ.tier, false);
+      bd.style.width = r.cssW + 'px'; bd.style.height = r.cssH + 'px';
+      bd.style.setProperty('--u', r.unit + 'px');
+      PZ.bw = r.cssW; PZ.bh = r.cssH; PZ.W = sc.clientWidth; PZ.H = sc.clientHeight;
+      if (want) {   // 換畫面時的預設放大（置中）：店面、戰鬥一打開就是大畫面
+        PZ.want = 0; PZ.s = Math.max(1, Math.min(want, PZ.H / PZ.bh));
+        PZ.x = (PZ.W - PZ.bw * PZ.s) / 2; PZ.y = (PZ.H - PZ.bh * PZ.s) / 2;
+      }
+      pzApply();
+    } else {
+      bd.style.transform = '';
+      const fill = UI.view === 'map' || UI.view === 'abyss';   // 第 27 輪：深淵也撐滿   // 第 16 輪：桌機世界地圖撐滿
+      const r = D.layout(st.clientWidth - (fill ? 16 : 8), st.clientHeight - (fill ? 16 : 8), false, 0, fill);
+      bd.style.width = r.cssW + 'px'; bd.style.height = r.cssH + 'px';
+      bd.style.setProperty('--u', r.unit + 'px');
+    }
     setStH();
+  }
+
+  // ---------------- 第 28 輪：手機主畫面——雙指縮放、單指拖曳 ----------------
+  const PZ = { s: 1, x: 0, y: 0, bw: 0, bh: 0, W: 0, H: 0, tier: 1, view: null, pts: new Map(), moved: 0, pinch: null, resT: null };
+  const PZ_MAX = 4;
+  function pzApply() {
+    const w = PZ.bw * PZ.s, h = PZ.bh * PZ.s;
+    PZ.x = w <= PZ.W ? (PZ.W - w) / 2 : Math.min(0, Math.max(PZ.W - w, PZ.x));
+    PZ.y = h <= PZ.H ? (PZ.H - h) / 2 : Math.min(0, Math.max(PZ.H - h, PZ.y));
+    $('#board').style.transform = `translate(${PZ.x.toFixed(1)}px,${PZ.y.toFixed(1)}px) scale(${PZ.s.toFixed(3)})`;
+    const z0 = $('.zoombtns .z0'); if (z0) z0.hidden = PZ.s <= 1.01;
+  }
+  function pzZoom(ns, px, py) {
+    ns = Math.min(PZ_MAX, Math.max(1, ns));
+    const lx = (px - PZ.x) / PZ.s, ly = (py - PZ.y) / PZ.s;
+    PZ.s = ns; PZ.x = px - lx * ns; PZ.y = py - ly * ns;
+    pzApply();
+    clearTimeout(PZ.resT);
+    PZ.resT = setTimeout(() => { const t = pzTier(PZ.s); if (t !== PZ.tier) { PZ.tier = t; fitStage(); } }, 250);   // 放大後提高畫布解析度
+  }
+  const pzTier = s => (s > 2.4 ? 3 : s > 1.4 ? 2 : 1);
+  const PZ_DEF = { shop: 1.5, prep: 1.3, battle: 1.3, aprep: 1.3, abyss: 1.2 };
+  function pzReset(def) { PZ.s = 1; PZ.tier = 1; PZ.x = PZ.y = 0; PZ.want = def || 0; }
+  function pzLocal(e) { const r = $('#boardScroll').getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; }
+  function pzBind() {
+    const sc = $('#boardScroll'), mob = () => $('#stage').classList.contains('mobile');
+    sc.addEventListener('pointerdown', e => {
+      if (!mob()) return;
+      if (!PZ.pts.size) PZ.moved = 0;
+      PZ.pts.set(e.pointerId, pzLocal(e));
+      if (PZ.pts.size === 2) {
+        const [a, b] = [...PZ.pts.values()];
+        PZ.pinch = { d: Math.hypot(a[0] - b[0], a[1] - b[1]) || 1, s: PZ.s };
+        PZ.moved = 99;
+      }
+    });
+    sc.addEventListener('pointermove', e => {
+      if (!mob() || !PZ.pts.has(e.pointerId)) return;
+      const prev = PZ.pts.get(e.pointerId), cur = pzLocal(e);
+      PZ.pts.set(e.pointerId, cur);
+      if (PZ.pts.size >= 2 && PZ.pinch) {
+        const [a, b] = [...PZ.pts.values()];
+        const d = Math.hypot(a[0] - b[0], a[1] - b[1]), mx = (a[0] + b[0]) / 2, my = (a[1] + b[1]) / 2;
+        // 先跟著中點平移，再以中點縮放
+        PZ.x += (cur[0] - prev[0]) / 2; PZ.y += (cur[1] - prev[1]) / 2;
+        pzZoom(PZ.pinch.s * d / PZ.pinch.d, mx, my);
+      } else if (PZ.pts.size === 1) {
+        PZ.moved += Math.abs(cur[0] - prev[0]) + Math.abs(cur[1] - prev[1]);
+        if (PZ.moved > 8 && PZ.s > 1.01) { PZ.x += cur[0] - prev[0]; PZ.y += cur[1] - prev[1]; pzApply(); }
+      }
+    });
+    const up = e => { PZ.pts.delete(e.pointerId); if (PZ.pts.size < 2) PZ.pinch = null; };
+    sc.addEventListener('pointerup', up); sc.addEventListener('pointercancel', up);
+    // 拖曳／雙指之後的 click 不算點擊（避免誤放家具、誤選）
+    sc.addEventListener('click', e => { if (mob() && PZ.moved > 8) { e.stopPropagation(); e.preventDefault(); } }, true);
+    sc.addEventListener('wheel', e => { if (!mob()) return; e.preventDefault(); const [x, y] = pzLocal(e); pzZoom(PZ.s * (e.deltaY < 0 ? 1.15 : 1 / 1.15), x, y); }, { passive: false });
+    // 雙擊：放大／還原
+    let lastTap = 0;
+    sc.addEventListener('pointerup', e => {
+      if (!mob() || PZ.moved > 8 || e.pointerType !== 'touch') return;
+      const now = performance.now();
+      if (now - lastTap < 300 && !(UI.view === 'shop' && UI.tool)) { const [x, y] = pzLocal(e); if (PZ.s > 1.01) { pzReset(); fitStage(); } else pzZoom(2, x, y); lastTap = 0; }
+      else lastTap = now;
+    });
+  }
+
+  // ---------------- 第 28 輪：手機下方面板（拉動調整高度：小／中／大） ----------------
+  const SHEETS = ['min', 'half', 'full'];
+  function sheetH(k) {
+    const vh = window.innerHeight, hud = $('.hud').offsetHeight;
+    return k === 'min' ? 132 : k === 'full' ? Math.round((vh - hud) * 0.82) : Math.round((vh - hud) * 0.46);
+  }
+  function setSheet(k, px) {
+    if (k) { G.settings.sheet = k; saveSettings(); }
+    const cur = G.settings.sheet || 'min';
+    document.documentElement.style.setProperty('--sheetH', (px != null ? px : sheetH(cur)) + 'px');
+    const lb = $('#sheetLbl'); if (lb) lb.textContent = cur === 'full' ? '▼ 收起面板' : cur === 'half' ? '▲ 展開　▼ 收小' : '▲ 拉起面板';
+    if (px == null) requestAnimationFrame(fitStage);
+  }
+  const sheetUp = k => { if (SHEETS.indexOf(G.settings.sheet || 'min') < SHEETS.indexOf(k)) setSheet(k); };
+  function sheetBind() {
+    const bar = $('.sheetbar'); let st = null;
+    bar.addEventListener('pointerdown', e => { st = { y: e.clientY, h: $('#panel').offsetHeight, moved: 0 }; bar.setPointerCapture(e.pointerId); });
+    bar.addEventListener('pointermove', e => {
+      if (!st) return;
+      st.moved = Math.max(st.moved, Math.abs(e.clientY - st.y));
+      if (st.moved > 6) setSheet(null, Math.max(sheetH('min'), Math.min(sheetH('full'), st.h - (e.clientY - st.y))));
+    });
+    bar.addEventListener('pointerup', e => {
+      if (!st) return;
+      const h = st.h - (e.clientY - st.y), moved = st.moved; st = null;
+      if (moved <= 6) { const i = SHEETS.indexOf(G.settings.sheet || 'min'); setSheet(SHEETS[(i + 1) % 3]); return; }
+      setSheet(SHEETS.slice().sort((a, b) => Math.abs(sheetH(a) - h) - Math.abs(sheetH(b) - h))[0]);
+    });
+    bar.addEventListener('pointercancel', () => { st = null; setSheet(); });
   }
   let stH = -1;
   function setStH() {   // 手機懸浮店面的高度：分頁列黏在它下面
@@ -1096,7 +1246,9 @@
     cv.addEventListener('click', onCanvasClick); // 用 click：手機滑動畫面時不會誤觸
     cv.addEventListener('pointermove', onCanvasMove);
     cv.addEventListener('pointerleave', e => { if (UI.tool && !UI.pend && e.pointerType !== 'touch') D.hover = null; });   // 觸控：手指離開不清掉預覽
-    window.addEventListener('resize', fitStage);
+    window.addEventListener('resize', () => { setSheet(); fitStage(); });
+    pzBind(); sheetBind(); setSheet();
+    if (window.ResizeObserver) { let t = null; new ResizeObserver(() => { clearTimeout(t); t = setTimeout(fitStage, 60); }).observe($('#boardScroll')); }
     document.addEventListener('keydown', e => {
       if (['SELECT', 'TEXTAREA', 'INPUT'].includes(e.target.tagName) && e.target.id !== 'rename') return;
       if (e.target.id === 'rename') { if (e.key === 'Enter') { const b = document.querySelector('[data-rename]'); if (b) b.click(); } return; }
