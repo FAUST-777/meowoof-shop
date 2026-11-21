@@ -687,6 +687,15 @@
     const w = 10 + sum * 3 + (trait && trait !== 'lazy' ? 8 : 0);
     return trait === 'lazy' ? Math.round(w * 0.7) : w;
   };
+  // 第 30 輪：地牢光環（拿掉不用錢）
+  sim.changeAura = function (id, a) {
+    const p = petById(id); if (!p) return 'none';
+    a = a && G.AURAS[a] ? a : null;
+    if ((p.bt.aura || null) === a) return 'same';
+    if (a && !modPay(G.MOD.aura(p.bt.lvl))) return 'money';
+    if (a) p.bt.aura = a; else delete p.bt.aura;
+    return 'ok';
+  };
   sim.changeTrait = function (id, t) {
     const p = petById(id); if (!p) return 'none';
     t = t || null;

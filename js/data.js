@@ -474,6 +474,21 @@ window.G = window.G || {};
     NAME_MAX: 8,
   };
   G.TRAIN_NAME = { hp: 'HP', atk: '攻擊', def: '防禦' };
+  // 第 30 輪：地牢光環——每隻貓狗可裝 1 個，南極深淵與收購戰鬥都有效；同一隊重複裝同一個不會疊加
+  G.MOD.aura = lvl => 200 + lvl * 20;
+  G.AURAS = {
+    hp:      { tag: 'A', name: '生命光環', desc: '全體最大 HP +15%' },
+    rage:    { tag: 'B', name: '怒氣光環', desc: '自己被攻擊時，全體傷害 +2%（最多疊 5 層）' },
+    hex:     { tag: 'C', name: '詛咒光環', desc: '場上敵人每有 1 個負面狀態，全體防禦 +2%（無上限）' },
+    focus:   { tag: 'D', name: '專注光環', desc: '全體無法閃避，原本的閃避率轉成傷害 +%' },
+    ghost:   { tag: 'E', name: '幽影光環', desc: '全體受到療癒無效（不回血），但每次受到療癒閃避 +1%（最多 +50%）' },
+    berserk: { tag: 'F', name: '狂暴光環', desc: '全體最大 HP -5%，但傷害 +15%' },
+    martyr:  { tag: 'G', name: '獻祭光環', desc: '自己最大 HP -50%，但隊友倒下時可以滿血復活一次（每場 1 次）' },
+    fort:    { tag: 'H', name: '堡壘光環', desc: '全體防禦 +25%，但自己技能傷害 -10%' },
+    unity:   { tag: 'I', name: '團結光環', desc: '每有 1 位活著的隊友，全隊攻擊 +2%、防禦 +2%、技能冷卻 -3%' },
+    haste:   { tag: 'J', name: '疾風光環', desc: '全體技能冷卻 -20%，但自己防禦 -10%' },
+  };
+  G.AURA_ORDER = Object.keys(G.AURAS);
 
   // ---- 外觀選項 ----
   G.PET_STYLES = {

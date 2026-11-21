@@ -71,7 +71,7 @@
     const maxHp = Math.round(st.maxHp * (1 + G.CARD_FX.hp.v * bf('hp'))), def = Math.round(st.def * (1 + G.CARD_FX.def.v * bf('def')));
     const col = Math.floor(cell / 3), row = cell % 3, tx = col === 0 ? 1 : 0, ty = 2 + row * 2;
     return {
-      id: uid++, pid: p.id, side: 0, kind: 'pet', name: p.name, species: p.species, coat: p.coat, role: p.role || 'service', lvl: p.bt.lvl,
+      id: uid++, pid: p.id, side: 0, kind: 'pet', aura: p.bt.aura || null, name: p.name, species: p.species, coat: p.coat, role: p.role || 'service', lvl: p.bt.lvl,
       el: p.bt.el, skill: p.bt.skill, talent: p.bt.talent, atk, def, maxHp, hp: carry == null ? maxHp : Math.min(maxHp, carry),
       size: 1, tx, ty, x: tx, y: ty, spd: PET_SPD, cdMax: PET_CD * cdMul(), cd: (0.4 + cell * 0.12) * cdMul(), st: bf('shield') ? { shield: Math.round(maxHp * G.CARD_FX.shield.v * bf('shield')) } : {}, face: 1, anim: Math.random() * 3, nAct: 0,
     };
@@ -99,6 +99,8 @@
       const spots = [[9, 1], [10, 3], [9, 4], [10, 5], [9, 7]].sort(() => Math.random() - 0.5);
       spots.forEach(([x, y]) => units.push(monUnit(pick(), f, x, y)));
     }
+    B.auraStats(units.filter(u => u.side === 0));   // 第 30 輪：地牢光環（每層重新算，獻祭復活每層 1 次）
+    R.kit = B.auraKit(units);
     R.units = units; R.state = 'fight'; R.t = 0; R.fx = []; R.bursts = []; R.gain = 0; R.ups = [];
     R.log.unshift({ side: 2, text: `── 第 ${f} 層${A.isBoss(f) ? `：Boss ${G.BOSSES[A.bossOf(f)].name} 出現！` : ''} ──` });
   }
@@ -191,6 +193,11 @@
   function hurt(t, dmg, h) {
     if (t.st.shield) { const a = Math.min(t.st.shield, dmg); t.st.shield -= a; dmg -= a; h.absorb = a; if (!t.st.shield) delete t.st.shield; }
     t.hp = Math.max(0, t.hp - dmg);
+    const K = A.run && A.run.kit;
+    if (K) {
+      K.onHurt(t, dmg);
+      if (t.hp === 0 && K.onKo(t)) { h.revive = true; fx(t, '復活！', '#ffd34d', 'heal', '#ffd34d'); A.run.log.unshift({ side: t.side, text: `✨ 獻祭光環：${t.name} 滿血復活` }); }
+    }
     return dmg;
   }
   const addSt = (t, id, v) => {
@@ -202,21 +209,22 @@
   function strike(u, t, pow, stId, chance, parts) {
     if (t.hp <= 0) return;
     t.flash = 0.3;
-    if (Math.random() < (t.talent === 'agile' ? 0.15 : 0) + (t.side === 0 ? G.CARD_FX.dodge.v * bf('dodge') : 0)) { fx(t, 'MISS', '#b9b4c9', 'miss'); parts.push(`${t.name} 閃開`); return; }
-    let mul = 1;
+    const K = A.run.kit, baseDodge = x => (x.talent === 'agile' ? 0.15 : 0) + (x.side === 0 ? G.CARD_FX.dodge.v * bf('dodge') : 0);
+    if (Math.random() < K.dodge(t, baseDodge(t))) { fx(t, 'MISS', '#b9b4c9', 'miss'); parts.push(`${t.name} 閃開`); return; }
+    let mul = K.dmgMul(u, t, baseDodge(u), true);
     const combo = G.COMBOS.find(c => c.el === u.el && t.st[c.st]);
     if (combo) mul *= combo.mul;
     if (u.talent === 'hunter' && t.hp < t.maxHp / 2) mul *= 1.35;
     if (u.talent === 'pack' && t.hp > t.maxHp / 2) mul *= 1.3;
     if (t.st.mark) { mul *= 1.4; delete t.st.mark; }
     if (t.talent === 'tough' || t.talent === 'nine') mul *= 0.85;
-    const def = t.st.broken ? t.def * 0.5 : t.def, h = {};
+    const def = (t.st.broken ? t.def * 0.5 : t.def) * K.defMul(), h = {};
     const raw = Math.max(1, Math.round(atkOf(u) * pow * mul * 60 / (60 + def) * rnd()));
     const dmg = hurt(t, raw, h);
     if (h.absorb) { const rf = Math.round(h.absorb * 0.25); if (rf > 0) { hurt(u, rf, {}); fx(u, '-' + rf, '#ffb3c7'); } }
     if (u.m && u.m.drain && dmg > 0) { const hl = Math.min(u.maxHp - u.hp, Math.round(dmg * u.m.drain)); if (hl > 0) { u.hp += hl; fx(u, '+' + hl, '#7cf0a0'); } }
-    let tag = '';
-    if (t.hp > 0) {
+    let tag = h.revive ? '・復活' : '';
+    if (t.hp > 0 && !h.revive) {
       if (stId && (!chance || Math.random() < chance)) {
         let v = Math.round(atkOf(u) * G.BLEED_RATE);
         if (stId === 'bleed' && combo && combo.el === 'claw') v *= 2;
@@ -258,7 +266,7 @@
         if (hurtF.length) {
           const list = sk.area === 'heal1' ? [hurtF.sort((a, b) => a.hp / a.maxHp - b.hp / b.maxHp)[0]] : friends;
           list.forEach(t => {
-            const real = Math.min(Math.round(atkOf(u) * sk.pow * rnd()), t.maxHp - t.hp); t.hp += real;
+            const real = A.run.kit.heal(t, Math.min(Math.round(atkOf(u) * sk.pow * rnd()), t.maxHp - t.hp)); t.hp += real;
             let cl = ''; if (sk.area === 'heal1' && t.st.bleed) { delete t.st.bleed; cl = '（止血）'; }
             fx(t, '+' + real, '#7cf0a0', 'heal', '#7cf0a0'); parts.push(`${t.name} +${real}${cl}`);
           });
@@ -326,7 +334,7 @@
       if (u.moving) continue;
       const foes = alive(1 - u.side);
       if (!foes.length) break;
-      if (u.cd <= 0) { if (turn(u)) { u.cd = u.cdMax * (0.92 + Math.random() * 0.16); continue; } u.cd = 0; }
+      if (u.cd <= 0) { if (turn(u)) { u.cd = u.cdMax * R.kit.cdMul(u) * (0.92 + Math.random() * 0.16); continue; } u.cd = 0; }
       if (adjFoes(u).length) continue;   // 已經貼著敵人，等冷卻
       // 走向最近的敵人（走不到就換下一個）
       const byDist = foes.slice().sort((a, b) => dist(u, a) - dist(u, b));

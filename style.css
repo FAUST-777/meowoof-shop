@@ -495,3 +495,8 @@ table.fin small { color: var(--muted); margin-left: 2px; }
   #abyssBar .apick button.dcard { font-size: 12px; }
   .apick .dcard small:last-child { font-size: 10px; }
 }
+/* 第 30 輪：地牢光環 */
+.eff.dupe { background: #7a2b2b; color: #ffd0d0; }
+.opt.dupe { border-color: #d98a00; }
+.opt small.warn { display: block; color: #c98f00; }
+.auracard .good { margin: 6px 0 0; font-size: 13px; }

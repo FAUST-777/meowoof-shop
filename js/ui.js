@@ -429,6 +429,33 @@
         <p class="muted">可選投放 3／5／10 天，價格依天數等比。不同廣告效果會疊加，同一檔再買＝延長天數。客人變多要記得多擺摸摸台、多請貓狗，不然排不到會生氣。網軍指定的對手，收購戰鬥時全體 HP -20%，比較好打。</p></section>${cards}`;
   }
   const modPetObj = () => G.S.pets.find(p => p.id === UI.modPet);
+  // 第 30 輪：地牢光環——出戰隊伍的光環一覽＋重複提示
+  const auraName = a => `${G.AURAS[a].tag}・${G.AURAS[a].name}`;
+  function teamAuraInfo() {
+    const S = G.S, team = S.team.slots.map(id => (id == null ? null : S.pets.find(p => p.id === id))).filter(Boolean);
+    const by = {};
+    team.forEach(p => { const a = p.bt.aura; if (a && G.AURAS[a]) (by[a] = by[a] || []).push(p.name); });
+    return { team, by, dup: Object.keys(by).filter(a => by[a].length > 1) };
+  }
+  function teamAuraHtml() {
+    const { by, dup } = teamAuraInfo(), ks = Object.keys(by);
+    return `<section class="card auracard"><h3>✨ 隊伍地牢光環</h3>
+      ${ks.length ? `<div class="effs">${ks.map(a => `<span class="eff ${by[a].length > 1 ? 'dupe' : ''}" title="${G.AURAS[a].desc}">${auraName(a)}（${by[a].join('、')}）</span>`).join('')}</div>` : '<p class="muted">出戰隊員都沒有光環（到「貓狗改造」裝）。</p>'}
+      ${dup.length ? `<p class="warn">⚠ 重複：${dup.map(a => `${G.AURAS[a].name}（${by[a].join('、')}）`).join('；')}。同一隊重複的光環不會疊加，只算一次。</p>` : ks.length ? '<p class="good">沒有重複的光環 ✓</p>' : ''}</section>`;
+  }
+  function auraModCard(p) {
+    const b = p.bt, cur = b.aura || null, cost = G.MOD.aura(b.lvl), { by } = teamAuraInfo(), inTeam = G.S.team.slots.includes(p.id);
+    const others = a => (by[a] || []).filter(n => n !== p.name);
+    const opts = [null].concat(G.AURA_ORDER).map(a => {
+      const on = cur === a, o = a ? others(a) : [];
+      return `<button class="opt ${on ? 'on' : ''} ${o.length ? 'dupe' : ''}" data-aura="${a || ''}" ${on ? 'disabled' : ''}><b>${a ? auraName(a) : '無光環'}</b><small>${a ? G.AURAS[a].desc : '拿掉光環（免費）'}</small>${o.length ? `<small class="warn">⚠ 隊伍裡 ${o.join('、')} 已經有，重複不疊加</small>` : ''}</button>`;
+    }).join('');
+    const dupNow = cur && others(cur).length;
+    return `<section class="card"><h3>✨ 地牢光環 <span class="cost">$${cost}</span></h3>
+      <p class="muted">每隻可以裝 1 個，貓狗都一樣。南極深淵、收購戰鬥都有效；「全體」＝整個出戰隊伍。同一隊有兩隻裝同一個光環不會疊加。${inTeam ? '' : '（這隻目前不在出戰隊伍裡）'}</p>
+      ${dupNow ? `<p class="warn">⚠ 目前的「${G.AURAS[cur].name}」跟 ${others(cur).join('、')} 重複了，只算一次。</p>` : ''}
+      <div class="opts">${opts}</div></section>`;
+  }
   // 第 14 輪：改造的操作區搬到主畫面（比較大）；說明看板搬到側欄
   function modWorkHtml() {
     const S = G.S;
@@ -471,6 +498,7 @@
         <section class="card"><h3>${ic('el_' + b.el)}屬性技能 <span class="cost">$${M.element(b.lvl)}</span></h3>
           <p class="muted">換屬性＝技能跟著換。HP／攻／防依新屬性重算，保留原本資質；等級、經驗、訓練不變。</p><div class="opts">${els}</div></section>
         <section class="card"><h3>${ic(p.species)}種族天賦 <span class="cost">$${M.talent(b.lvl)}</span></h3><div class="opts">${tals}</div></section>
+        ${auraModCard(p)}
         <section class="card"><h3>${ic('shop')}經營特性 <span class="cost">$${M.trait}</span></h3>
           <p class="muted">店裡上班用的特性（走路、結帳、摸摸…）。也可以買「無特性」拿掉；薪水會依新特性重算。</p>
           <div class="opts">${[null].concat(Object.keys(G.TRAITS)).map(t => { const on = (p.trait || null) === t; return `<button class="opt ${on ? 'on' : ''}" data-trait="${t || ''}" ${on ? 'disabled' : ''}><b>${t ? G.TRAITS[t].name : '無特性'}</b><small>${t ? G.TRAITS[t].desc : '拿掉目前的特性'}</small></button>`; }).join('')}</div></section>
@@ -550,6 +578,7 @@
         <p class="muted">進場後前列站最左邊第二排、後列站最左邊。技能照舊：單體技打身邊一隻，打整排／整列的技能改成打身邊十字所有敵人；療癒、護盾隨時可以放。</p>
         <p class="tipline">直接點左邊戰場上的格子（或格子旁的頭貼鈕），就能從列表挑誰上場。</p></section>
       ${teamCard()}
+      ${teamAuraHtml()}
       ${deckCard()}
       <section class="card">${can !== 'ok' ? `<p class="bad">至少要派 1 隻上場</p>` : ''}
         <button class="primary big" data-adive ${can !== 'ok' ? 'disabled' : ''}>進入深淵！</button>
@@ -639,6 +668,7 @@
       <section class="card"><h3>出戰隊員（${used.size}/${G.TEAM_MAX}）</h3>
         <div class="g6head"><span>後列</span><span>前列 → 敵人</span></div>${grid}
         <div class="brow"><button data-auto>自動配置</button><button data-clear>清空</button></div></section>
+      ${teamAuraHtml()}
       <section class="card">${why ? `<p class="bad">${why}</p>` : ''}
         <button class="primary big" data-fight ${can !== 'ok' ? 'disabled' : ''}>${spar ? `開始切磋！（贏 +$${G.sparReward(r)}）` : '開戰！（贏了就收購）'}</button>
         <button class="big2" data-view="map">返回地圖</button></section>
@@ -702,7 +732,7 @@
       else if (h.shield != null) { text = 'st_shield'; line = `${u.name} 護盾 ${h.shield}${ev.area === 'guardSelf' ? '・嘲諷' : ''}`; }
       else {
         text = '-' + h.dmg; col = h.combo ? '#ff4f9a' : ev.kind === 'bleed' ? '#ff4d4d' : '#ffffff';
-        line = `${u.name} -${h.dmg}${h.absorb ? `（盾擋 ${h.absorb}）` : ''}${h.combo ? `【${h.combo}】` : ''}${h.st ? `・${ST_NAME(h.st)}` : ''}${h.st2 ? `・${ST_NAME(h.st2)}` : ''}${h.reflect ? `・反彈 ${h.reflect}` : ''}${h.ko ? '・倒下' : ''}`;
+        line = `${u.name} -${h.dmg}${h.absorb ? `（盾擋 ${h.absorb}）` : ''}${h.combo ? `【${h.combo}】` : ''}${h.st ? `・${ST_NAME(h.st)}` : ''}${h.st2 ? `・${ST_NAME(h.st2)}` : ''}${h.reflect ? `・反彈 ${h.reflect}` : ''}${h.ko ? '・倒下' : ''}${h.revive ? '・✨獻祭光環滿血復活' : ''}`;
       }
       BP.fx.push({ wx, wy, text, color: col, k: 0 });
       const fx = ev.kind === 'bleed' ? 'bleed' : h.heal != null ? 'heal' : h.shield != null ? 'belly' : h.dodge ? 'miss' : unitAt(ev.side, ev.cell).el;
@@ -968,6 +998,11 @@
     if ('fight' in d) { startBattle(); return; }
     if (d.pick != null) { pickModal(+d.pick); return; }
     if (d.pickpet != null) { if (setSlot(UI.pickCell, d.pickpet === '' ? null : +d.pickpet)) { closeModal(); renderPanel(); save(); } return; }
+    if (d.aura != null) {
+      const a = d.aura || null, r = G.sim.changeAura(UI.modPet, a);
+      if (r === 'ok') { toast(a ? `裝上「${G.AURAS[a].name}」！` : '拿掉光環了'); save(); } else toast(MSG[r] || r);
+      renderPanel(); return;
+    }
     if (d.trait != null) {
       const p = modPetObj(), t = d.trait || null, cost = G.MOD.trait, nm = t ? G.TRAITS[t].name : '無特性';
       const nw = G.sim.wageOf(p.stats, t);
