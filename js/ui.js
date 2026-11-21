@@ -109,6 +109,11 @@
   // ---------------- 第 23 輪：試營運（功能逐步開放＋鏡頭跟拍客人） ----------------
   const TUT_LOCK = { 1: ['staff', 'hire', 'fin', 'map', 'mkt', 'mod'], 2: ['staff', 'hire', 'fin', 'map', 'mkt', 'mod'], 3: ['fin', 'map', 'mkt', 'mod'] };
   const tutLocked = k => !!(G.S && G.S.tut && TUT_LOCK[G.S.tut].includes(k));
+  function abyssSeen() {
+    const S = G.S; if (!S) return true;
+    if (!S.abyssSeen && (UI.rival === 'abyss' || (S.abyss && (S.abyss.runs || S.abyss.best)))) { S.abyssSeen = true; save(); }
+    return !!S.abyssSeen;
+  }
   function tutHud() {
     const S = G.S, tut = S && S.tut;
     document.querySelectorAll('.tabs [data-tab], .views [data-view]').forEach(b => {
@@ -116,6 +121,9 @@
       if (b.disabled !== lk) { b.disabled = lk; b.classList.toggle('locked', lk); b.title = lk ? '試營運中，之後開放' : ''; }
       const dot = (tut === 2 && k === 'build') || (tut === 3 && k === 'hire');
       if (b.classList.contains('dot') !== dot) b.classList.toggle('dot', dot);
+      // 第 35 輪：還沒點過南極深淵 → 「收購戰鬥」閃爍
+      const bl = k === 'map' && !lk && !abyssSeen();
+      if (b.classList.contains('blink') !== bl) b.classList.toggle('blink', bl);
     });
   }
   const CAM = { z: 1, x: 0.5, y: 0.5, id: null };
@@ -388,7 +396,7 @@
     const list = G.RIVALS.map(rv => {
       const w = S.world.shops[rv.id];
       return `<button class="rrow ${w.owned ? 'owned' : ''} ${rv.id === UI.rival ? 'on' : ''}" data-rival="${rv.id}">${ic(w.owned ? 'houseG' : 'houseR', 1)}<b>${rv.city}</b><span>Lv${rv.lvl}</span><span>${w.owned ? '已收購' : '未收購'}</span></button>`;
-    }).join('') + `<button class="rrow abyss ${UI.rival === 'abyss' ? 'on' : ''}" data-rival="abyss"><img class="pxi" src="${D.monIcon('kingslime', true)}" alt=""><b>${G.ABYSS.name}</b><span>???</span><span>最深 B${G.abyss.best()}</span></button>`;
+    }).join('') + `<button class="rrow abyss ${UI.rival === 'abyss' ? 'on' : ''} ${G.S.abyssSeen || UI.rival === 'abyss' ? '' : 'blink'}" data-rival="abyss"><img class="pxi" src="${D.monIcon('kingslime', true)}" alt=""><b>${G.ABYSS.name}</b><span>???</span><span>最深 B${G.abyss.best()}</span></button>`;
     return `<section class="card"><h3>${ic('flag')}收購進度 ${m.owned} / ${G.RIVALS.length}</h3>
         <div class="kv"><span>現金</span><b>${money(S.money)}</b><span>分店日收</span><b class="good">+$${m.branch}</b></div></section>
       ${sel}<section class="card"><h3>全世界店家</h3><p class="muted">綠色＝已收購的分店，點進去可以「重複切磋」賺日收 10%。</p><div class="rlist">${list}</div></section>`;

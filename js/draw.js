@@ -1477,7 +1477,22 @@
   D.abyssMark = function (now, sel) {
     const [x, y] = mapXY(G.ABYSS.pos.lon, G.ABYSS.pos.lat), t = now / 1000;
     if (sel && Math.floor(t * 3) % 2 === 0) blit(ringSprite(), x - 13, y - 1);
+    // 第 35 輪：城堡背後的紫色幽光（呼吸＋外擴光環）
+    const pulse = 0.5 + 0.5 * Math.sin(t * 2.4), gy = y - 13;
+    ctx.save();
+    const g = ctx.createRadialGradient(x, gy, 3, x, gy, 44 + pulse * 12);
+    g.addColorStop(0, `rgba(200, 140, 255, ${0.55 + pulse * 0.3})`); g.addColorStop(0.45, `rgba(150, 70, 255, ${0.3 + pulse * 0.2})`); g.addColorStop(1, 'rgba(110, 40, 220, 0)');
+    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, gy, 56 + pulse * 12, 0, Math.PI * 2); ctx.fill();
+    const ph = (t * 0.6) % 1;   // 往外擴散的幽光圈
+    ctx.strokeStyle = `rgba(200, 150, 255, ${0.7 * (1 - ph)})`; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.ellipse(x, y - 2, 12 + ph * 44, (12 + ph * 44) * 0.45, 0, 0, Math.PI * 2); ctx.stroke();
+    ctx.restore();
     blit(castleSprite(), x - 15, y - 27);
+    // 飄起的紫色光點
+    for (let i = 0; i < 6; i++) {
+      const k = (t * 0.5 + i / 6) % 1, px = x + Math.sin(i * 2.1 + t * 1.3) * 14;
+      ctx.fillStyle = `rgba(210, 160, 255, ${1 - k})`; ctx.fillRect(Math.round(px), Math.round(y - 4 - k * 34), 2, 2);
+    }
     return [x, y];
   };
   D.pickAbyssAt = function (clientX, clientY) {

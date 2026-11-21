@@ -540,3 +540,7 @@ body { background: var(--main); }
 @media (max-width: 820px) {
   body::before { content: ''; position: fixed; left: 0; right: 0; top: 0; height: env(safe-area-inset-top, 0px); background: var(--main); z-index: 5; pointer-events: none; }
 }
+/* 第 35 輪：南極深淵按鈕最寬、沒點過時閃爍 */
+.rrow.abyss { grid-column: 1 / -1; padding: 7px 10px; font-size: 14px; box-shadow: 0 0 10px rgba(160, 112, 255, .6), 1px 1px 0 var(--line); }
+.views button.blink, .rrow.abyss.blink { animation: abyssBlink 1s ease-in-out infinite; }
+@keyframes abyssBlink { 0%, 100% { box-shadow: 0 0 0 0 rgba(160, 112, 255, 0); } 50% { background: #a070ff; color: #fff; box-shadow: 0 0 12px 3px rgba(190, 140, 255, .9); } }
