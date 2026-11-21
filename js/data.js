@@ -442,7 +442,7 @@ window.G = window.G || {};
   ];
   G.PATTERNS = [
     { id: 'solid', name: '純色' }, { id: 'belly', name: '白肚' }, { id: 'cap', name: '頭斑' },
-    { id: 'spots', name: '斑點' }, { id: 'tabby', name: '虎斑' }, { id: 'calico', name: '三花' }, { id: 'mous', name: '八字鬍' },
+    { id: 'spots', name: '斑點' }, { id: 'tabby', name: '虎斑' }, { id: 'calico', name: '三花' }, { id: 'mous', name: '拉莫鬍' },
   ];
   const lum = hex => { const n = parseInt(hex.slice(1), 16); return (0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) / 255; };
   const darker = (hex, a) => { const n = parseInt(hex.slice(1), 16); const f = v => Math.round(v * (1 - a)).toString(16).padStart(2, '0'); return '#' + f(n >> 16) + f((n >> 8) & 255) + f(n & 255); };
@@ -456,7 +456,7 @@ window.G = window.G || {};
     if (co.pat === 'spots') co.sp = accent;
     if (co.pat === 'tabby') co.tb = darker(b, 0.5);
     if (co.pat === 'calico') { co.p = '#fbf6ee'; co.p2 = col.id === 'orange' ? '#34343c' : '#f0a050'; co.sp = '#34343c'; }
-    // 第 26 輪：八字鬍（白底＋選的顏色當頭罩/耳朵/背斑/尾巴/嘴邊鬍子，額頭留白線；選白色就用橘）
+    // 第 26 輪：拉莫鬍（白底＋選的顏色當頭罩/耳朵/背斑/尾巴/嘴邊鬍子，額頭留白線；選白色就用橘）
     if (co.pat === 'mous') { co.b = '#f4f1ea'; co.vn = col.id === 'white' ? '#f0a050' : col.b; }
     return co;
   };

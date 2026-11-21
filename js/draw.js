@@ -583,7 +583,7 @@
     // 身體
     if (sleep) ell(c, 0, s * 0.38, s * 0.62, s * 0.3); else ell(c, -s * 0.05, s * 0.28, s * 0.48, s * 0.4);
     fs(c, base, lw);
-    if (vn) {   // 八字鬍：背上一塊斑
+    if (vn) {   // 拉莫鬍：背上一塊斑
       c.save(); if (sleep) ell(c, 0, s * 0.38, s * 0.62, s * 0.3); else ell(c, -s * 0.05, s * 0.28, s * 0.48, s * 0.4); c.clip();
       if (sleep) ell(c, -s * 0.25, s * 0.14, s * 0.32, s * 0.16); else ell(c, -s * 0.32, s * 0.0, s * 0.26, s * 0.2);
       c.fillStyle = vn; c.fill(); c.restore();
@@ -621,7 +621,7 @@
     }
     ell(c, hx, hy, hr, hr * 0.92); fs(c, base, lw);
     if (co.p2) { c.save(); ell(c, hx, hy, hr, hr * 0.92); c.clip(); ell(c, hx - hr * 0.45, hy - hr * 0.55, hr * 0.6, hr * 0.5); c.fillStyle = co.p2; c.fill(); c.restore(); ell(c, hx, hy, hr, hr * 0.92); c.lineWidth = lw; c.strokeStyle = OUT; c.stroke(); }
-    if (vn) {   // 八字鬍：頭罩蓋到眼睛、額頭一道白線往下接白口鼻
+    if (vn) {   // 拉莫鬍：頭罩蓋到眼睛、額頭一道白線往下接白口鼻
       c.save(); ell(c, hx, hy, hr, hr * 0.92); c.clip();
       ell(c, hx - hr * 0.1, hy - hr * 0.5, hr * 1.2, hr * 0.62); c.fillStyle = vn; c.fill();
       c.fillStyle = base; c.fillRect(R(hx + hr * 0.36), R(hy - hr * 0.95), 1, R(hr * 1.0));
@@ -651,7 +651,7 @@
     }
     if (persian) { ell(c, hx + hr * 0.5, hy + hr * 0.3, hr * 0.3, hr * 0.22); c.fillStyle = light; c.fill(); }   // 扁臉：口鼻小、靠內
     else if (!cat || co.p) { ell(c, hx + hr * 0.45, hy + hr * 0.36, hr * (cat ? 0.34 : 0.42), hr * 0.28); c.fillStyle = siam ? shade(PT, 0.15) : (shiba || husky || collie) ? WH2 : cat ? light : (co.p || shade(base, 0.35)); c.fill(); }
-    if (vn) { c.fillStyle = vn; c.fillRect(R(hx + hr * 0.5), R(hy + hr * 0.34), 2, 1); c.fillRect(R(hx + hr * 0.84), R(hy + hr * 0.34), 1, 1); }   // 嘴邊八字鬍
+    if (vn) { c.fillStyle = vn; c.fillRect(R(hx + hr * 0.5), R(hy + hr * 0.34), 2, 1); c.fillRect(R(hx + hr * 0.84), R(hy + hr * 0.34), 1, 1); }   // 嘴邊拉莫鬍
     // 鼻子、眼睛：對齊像素
     c.fillStyle = cat ? '#ff6f9f' : EYE;
     c.fillRect(R(hx + hr * 0.78), R(hy + hr * 0.12), 1, 1);

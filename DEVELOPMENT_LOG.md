@@ -404,9 +404,9 @@
 - 貓狗2＝`main`/`dev`：Vercel 專案 meowoof-shop-2（接 GitHub，推 main 自動部署）；新增 vercel.json 關掉 `dev`、`cat1` 分支的自動部署。
 - 貓狗1＝`cat1` 分支：Vercel 專案 meowoof-shop-claude 已和 GitHub 斷開，之後更新貓狗1 要在 `cat1` 分支手動 `vercel --prod`（link 到 meowoof-shop-claude）。**不要把 cat1 合進 dev/main，也不要把 main 的「作者其他遊戲」帶進 cat1。**
 
-## 第 26 輪：新花紋「八字鬍」（2026-11-21）
+## 第 26 輪：新花紋「拉莫鬍」（2026-11-21）
 **需求**：用戶貼了自家白橘貓照片（白底、橘色頭罩蓋到眼睛、額頭白線、嘴邊橘色八字鬍、背上橘斑、橘尾巴），要在貓的自定義外觀加這種花色。
 **做法**
-- `data.js`：`G.PATTERNS` 加 `{ id: 'mous', name: '八字鬍' }`；`makeCoat` 遇到 `mous` 時主色 `b` 固定白 `#f4f1ea`，新欄位 `vn`＝選的顏色（選白色就用橘）；`coatSel` 看到 `vn` 推回 `mous`；`G.CAT_COATS` 加一隻白橘八字鬍，招募也會隨機出現。
-- `draw.js`：有 `vn` 時尾巴、耳朵（折耳的折耳朵）用 `vn`；身體背上一塊斑；頭上蓋頭罩到眼睛高度、額頭留 1px 白線；鼻子下方畫 3px 八字鬍；`pixelize` 的 keep 加 `vn` 免得被量化掉。顏色可配任一毛色（橘/灰/黑/咖啡…），狗也能選。
+- `data.js`：`G.PATTERNS` 加 `{ id: 'mous', name: '拉莫鬍' }`（原名八字鬍，用戶改名）；`makeCoat` 遇到 `mous` 時主色 `b` 固定白 `#f4f1ea`，新欄位 `vn`＝選的顏色（選白色就用橘）；`coatSel` 看到 `vn` 推回 `mous`；`G.CAT_COATS` 加一隻白橘拉莫鬍，招募也會隨機出現。
+- `draw.js`：有 `vn` 時尾巴、耳朵（折耳的折耳朵）用 `vn`；身體背上一塊斑；頭上蓋頭罩到眼睛高度、額頭留 1px 白線；鼻子下方畫 3px 拉莫鬍；`pixelize` 的 keep 加 `vn` 免得被量化掉。顏色可配任一毛色（橘/灰/黑/咖啡…），狗也能選。
 **驗證**：puppeteer 載入 index.html 無 page error；用 `D.petIcon` 畫出尖耳/折耳/長毛/黑/白/狗 六種組合目視確認。
