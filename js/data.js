@@ -144,6 +144,7 @@ window.G = window.G || {};
     { b: '#f0a050', p: '#f9dcb0' }, { b: '#f4f1ea', p: '#ffffff', p2: '#f0a050' }, { b: '#34343c' },
     { b: '#9aa3ad', p: '#e4e7ea' }, { b: '#f3dfb8' }, { b: '#2f2f36', p: '#f4f1ea' }, { b: '#c7a27c', p: '#efe2cf', p2: '#5b4636' },
     { b: '#f4f1ea', cid: 'white', pat: 'solid', st: 'persian' }, { b: '#f3dfb8', cid: 'cream', pat: 'solid', st: 'siamese' },
+    { b: '#f4f1ea', vn: '#f0a050', cid: 'orange', pat: 'mous' },
   ];
   G.DOG_COATS = [
     { b: '#e39a4f', p: '#fbefdc' }, { b: '#8a5a3a', p: '#d9b48a' }, { b: '#f4f1ea' }, { b: '#2f2f36', p: '#c8874a' },
@@ -441,7 +442,7 @@ window.G = window.G || {};
   ];
   G.PATTERNS = [
     { id: 'solid', name: '純色' }, { id: 'belly', name: '白肚' }, { id: 'cap', name: '頭斑' },
-    { id: 'spots', name: '斑點' }, { id: 'tabby', name: '虎斑' }, { id: 'calico', name: '三花' },
+    { id: 'spots', name: '斑點' }, { id: 'tabby', name: '虎斑' }, { id: 'calico', name: '三花' }, { id: 'mous', name: '八字鬍' },
   ];
   const lum = hex => { const n = parseInt(hex.slice(1), 16); return (0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) / 255; };
   const darker = (hex, a) => { const n = parseInt(hex.slice(1), 16); const f = v => Math.round(v * (1 - a)).toString(16).padStart(2, '0'); return '#' + f(n >> 16) + f((n >> 8) & 255) + f(n & 255); };
@@ -455,12 +456,14 @@ window.G = window.G || {};
     if (co.pat === 'spots') co.sp = accent;
     if (co.pat === 'tabby') co.tb = darker(b, 0.5);
     if (co.pat === 'calico') { co.p = '#fbf6ee'; co.p2 = col.id === 'orange' ? '#34343c' : '#f0a050'; co.sp = '#34343c'; }
+    // 第 26 輪：八字鬍（白底＋選的顏色當頭罩/耳朵/背斑/尾巴/嘴邊鬍子，額頭留白線；選白色就用橘）
+    if (co.pat === 'mous') { co.b = '#f4f1ea'; co.vn = col.id === 'white' ? '#f0a050' : col.b; }
     return co;
   };
   // 舊 coat 推回選項（給改造畫面預選）
   G.coatSel = function (species, co) {
     const exact = G.COAT_COLORS.find(c => c.id === co.cid) || G.COAT_COLORS.find(c => c.b === co.b);
-    const pat = co.pat || (co.tb ? 'tabby' : co.sp && co.p2 ? 'calico' : co.sp ? 'spots' : co.p2 ? 'cap' : co.p ? 'belly' : 'solid');
+    const pat = co.pat || (co.vn ? 'mous' : co.tb ? 'tabby' : co.sp && co.p2 ? 'calico' : co.sp ? 'spots' : co.p2 ? 'cap' : co.p ? 'belly' : 'solid');
     return { cid: exact ? exact.id : G.COAT_COLORS[0].id, pat, st: co.st || G.PET_STYLES[species][0].id };
   };
 })();
