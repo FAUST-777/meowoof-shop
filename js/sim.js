@@ -490,10 +490,10 @@
     Object.keys(S.ads).forEach(id => { const a = G.ADS[id]; if (!a) return; o.n++; o.traffic += a.traffic || 0; o.spend += a.spend || 0; o.patience += a.patience || 0; });
     return o;
   };
-  // 這家對手每天被行銷打掉幾 %
-  sim.rivalHitPct = function (rid) {
+  // 第 29 輪：網軍——收購戰鬥時這家對手全體 HP 減少的比例
+  sim.rivalHpCut = function (rid) {
     let pct = 0;
-    Object.keys(S.ads).forEach(id => { const a = G.ADS[id], cur = S.ads[id]; if (!a || !a.rival) return; if (a.rival === 'all' || cur.target === rid) pct += a.rivalPct; });
+    Object.keys(S.ads).forEach(id => { const a = G.ADS[id], cur = S.ads[id]; if (!a || !a.hpCut) return; if (a.rival === 'all' || cur.target === rid) pct += a.hpCut; });
     return Math.min(0.5, pct);
   };
   sim.buyAd = function (id, target, days) {
@@ -513,17 +513,10 @@
     if (a.risk && Math.random() < a.risk) { S.rep = clamp(S.rep - a.riskRep, 0.5, 5); return 'caught'; }
     return 'ok';
   };
-  // 打烊：扣對手存款（最少留 $1，還是要打贏一場才收購）、廣告天數 -1
+  // 打烊：廣告天數 -1（第 29 輪：收購改成打贏一場就收購，行銷不再扣對手存款）
   function adsEndDay() {
-    let hit = 0;
-    G.RIVALS.forEach(r => {
-      const w = S.world.shops[r.id]; if (w.owned) return;
-      const pct = sim.rivalHitPct(r.id); if (!pct) return;
-      const d = Math.min(w.cash - 1, Math.round(w.cash * pct));
-      if (d > 0) { w.cash -= d; hit += d; }
-    });
     Object.keys(S.ads).forEach(id => { if (--S.ads[id].left <= 0) delete S.ads[id]; });
-    return hit;
+    return 0;
   }
 
   // 第 17 輪：店面裝潢（建構模式中才能改；第 19 輪：每次換收 $5／$10）

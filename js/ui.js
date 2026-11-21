@@ -370,24 +370,23 @@
     let sel = `<section class="card"><p class="muted">點地圖上的紅色小店，查看對手資料。</p></section>`;
     if (UI.rival === 'abyss') sel = abyssCard();
     if (r) {
-      const w = S.world.shops[r.id], t = B.rivalTeam(r), stake = G.stake(r);
+      const w = S.world.shops[r.id], t = B.rivalTeam(r), cut = G.sim.rivalHpCut(r.id);
       const els = t.slots.filter(Boolean).map(u => ic('el_' + u.bt.el)).join(' ');
       sel = `<section class="card rival"><h3>${ic(w.owned ? 'houseG' : 'houseR')} ${r.name}</h3>
         <div class="kv"><span>地點</span><b>${r.city}</b><span>陣營</span><b>${G.FACTIONS[r.fac].name}</b>
           <span>戰鬥員</span><b>Lv${r.lvl}</b><span>戰績</span><b>${w.wins} 勝 ${w.losses} 敗</b>
-          <span>每場賭注</span><b>$${stake}</b><span>收購需贏</span><b>${G.winsNeed(r)} 場</b>${G.rivalBoost(r) > 1 ? `<span>敵方能力</span><b class="bad">HP／攻／防 +${Math.round((G.rivalBoost(r) - 1) * 100)}%</b>` : ''}<span>收購後日收</span><b class="good">+$${G.branchIncome(r)}</b></div>
+          <span>收購條件</span><b>打贏 1 場</b>${G.rivalBoost(r) > 1 ? `<span>敵方能力</span><b class="bad">HP／攻／防 +${Math.round((G.rivalBoost(r) - 1) * 100)}%</b>` : ''}<span>收購後日收</span><b class="good">+$${G.branchIncome(r)}</b></div>
         ${w.owned ? `<p class="good"><b>已收購！</b>每天都有分店收入。</p>
         <p class="muted">重複切磋：不用賭注，打贏拿該店日收 10%（$${G.sparReward(r)}），輸了不扣錢；貓狗照樣拿經驗。</p>
         <button class="primary big" data-prep>重複切磋（贏 +$${G.sparReward(r)}）</button>` : `
-        <div class="cashbar"><span>對方存款 $${w.cash} / $${r.cash}</span><div class="fbar"><i style="width:${w.cash / r.cash * 100}%;background:#ff6b6b"></i></div></div>
         <p class="muted">敵方 ${t.slots.filter(Boolean).length} 隻　屬性：${els}</p>
-        ${G.sim.rivalHitPct(r.id) ? `<p class="warn">行銷打擊中：每天打烊存款 -${Math.round(G.sim.rivalHitPct(r.id) * 100)}%</p>` : ''}
-        <p class="muted">贏一場從對方存款拿 $${stake}，輸了付給對方 $${stake}。對方存款歸零就收購。</p>
+        ${cut ? `<p class="warn">網軍攻擊中：收購戰鬥時對方全體 HP -${Math.round(cut * 100)}%</p>` : ''}
+        <p class="muted">不用賭注，打贏一場就收購；輸了不扣錢，可以再挑戰。</p>
         <button class="primary big" data-prep>出戰準備</button>`}</section>`;
     }
     const list = G.RIVALS.map(rv => {
       const w = S.world.shops[rv.id];
-      return `<button class="rrow ${w.owned ? 'owned' : ''} ${rv.id === UI.rival ? 'on' : ''}" data-rival="${rv.id}">${ic(w.owned ? 'houseG' : 'houseR', 1)}<b>${rv.city}</b><span>Lv${rv.lvl}</span><span>${w.owned ? '已收購' : '$' + w.cash}</span></button>`;
+      return `<button class="rrow ${w.owned ? 'owned' : ''} ${rv.id === UI.rival ? 'on' : ''}" data-rival="${rv.id}">${ic(w.owned ? 'houseG' : 'houseR', 1)}<b>${rv.city}</b><span>Lv${rv.lvl}</span><span>${w.owned ? '已收購' : G.sim.rivalHpCut(rv.id) ? '網軍中' : '未收購'}</span></button>`;
     }).join('') + `<button class="rrow abyss ${UI.rival === 'abyss' ? 'on' : ''}" data-rival="abyss"><img class="pxi" src="${D.monIcon('kingslime', true)}" alt=""><b>${G.ABYSS.name}</b><span>???</span><span>最深 B${G.abyss.best()}</span></button>`;
     return `<section class="card"><h3>${ic('flag')}收購進度 ${m.owned} / ${G.RIVALS.length}</h3>
         <div class="kv"><span>現金</span><b>${money(S.money)}</b><span>分店日收</span><b class="good">+$${m.branch}</b></div></section>
@@ -406,7 +405,7 @@
     if (a.spend) out.push(`客單 +${pct(a.spend)}`);
     if (a.patience) out.push(`耐心 +${pct(a.patience)}`);
     if (a.rep) out.push(`評價 +${a.rep}`);
-    if (a.rival) out.push(`${a.rival === 'all' ? '全部對手' : '指定對手'}存款每天 -${pct(a.rivalPct)}`);
+    if (a.hpCut) out.push(`${a.rival === 'all' ? '全部對手' : '指定對手'}收購戰全體 HP -${pct(a.hpCut)}`);
     return out.map(x => `<span class="eff">${x}</span>`).join('');
   }
   function adsPanel() {
@@ -416,18 +415,18 @@
     const cards = G.AD_ORDER.map(id => {
       const a = G.ADS[id], cur = S.ads[id], dd = UI.adDays[id] || G.AD_DAYS[0], price = G.adPrice(id, dd);
       const daySel = `<div class="seg days">${G.AD_DAYS.map(n => `<button class="${n === dd ? 'on' : ''}" data-addays="${id}:${n}">${n} 天<small>$${G.adPrice(id, n)}</small></button>`).join('')}</div>`;
-      const tgt = a.rival === 'one' ? `<label class="tgt">目標 <select data-troll>${open.map(r => `<option value="${r.id}" ${r.id === UI.troll ? 'selected' : ''}>${r.city} ${r.name}（$${S.world.shops[r.id].cash}）</option>`).join('')}</select></label>` : '';
+      const tgt = a.rival === 'one' ? `<label class="tgt">目標 <select data-troll>${open.map(r => `<option value="${r.id}" ${r.id === UI.troll ? 'selected' : ''}>${r.city} ${r.name}（Lv${r.lvl}）</option>`).join('')}</select></label>` : '';
       return `<section class="card mktcard ${cur ? 'live' : ''}"><h3>${ic(AD_ICON[id])} ${a.name}${cur ? `<span class="chip on">投放中・剩 ${cur.left} 天</span>` : ''}</h3>
         <p class="muted">${a.desc}</p><div class="effs">${adEffects(a)}</div>
         ${cur && a.rival === 'one' && cur.target ? `<p class="warn">正在攻擊：${B.rival(cur.target).name}</p>` : ''}${tgt}
         <div class="prow">${daySel}<button class="primary" data-ad="${id}" ${a.rival === 'one' && !open.length ? 'disabled' : ''}>${cur ? `加碼 +${dd} 天` : `投放 ${dd} 天`} $${price}</button></div></section>`;
     }).join('');
-    const hits = open.filter(r => G.sim.rivalHitPct(r.id)).length;
+    const hits = open.filter(r => G.sim.rivalHpCut(r.id)).length;
     return `<section class="card"><h3>${ic('mega')}目前效果</h3>
         <div class="kv"><span>來客</span><b class="${fx.traffic ? 'good' : ''}">+${pct(fx.traffic)}</b><span>客單</span><b class="${fx.spend ? 'good' : ''}">+${pct(fx.spend)}</b>
         <span>耐心</span><b class="${fx.patience ? 'good' : ''}">+${pct(fx.patience)}</b><span>被打擊對手</span><b>${hits} 家</b>
         <span>現金</span><b>${money(S.money)}</b><span>累計行銷</span><b>$${S.total.mkt || 0}</b></div>
-        <p class="muted">可選投放 3／5／10 天，價格依天數等比。不同廣告效果會疊加，同一檔再買＝延長天數。客人變多要記得多擺摸摸台、多請貓狗，不然排不到會生氣。打烊時扣對手存款，存款越少，越少場就能收購。</p></section>${cards}`;
+        <p class="muted">可選投放 3／5／10 天，價格依天數等比。不同廣告效果會疊加，同一檔再買＝延長天數。客人變多要記得多擺摸摸台、多請貓狗，不然排不到會生氣。網軍指定的對手，收購戰鬥時全體 HP -20%，比較好打。</p></section>${cards}`;
   }
   const modPetObj = () => G.S.pets.find(p => p.id === UI.modPet);
   // 第 14 輪：改造的操作區搬到主畫面（比較大）；說明看板搬到側欄
@@ -612,7 +611,7 @@
   }
 
   function prepPanel() {
-    const S = G.S, r = B.rival(UI.rival), w = S.world.shops[r.id], spar = !!w.owned, stake = spar ? 0 : G.stake(r), t = B.rivalTeam(r);
+    const S = G.S, r = B.rival(UI.rival), w = S.world.shops[r.id], spar = !!w.owned, cut = spar ? 0 : G.sim.rivalHpCut(r.id), t = B.rivalTeam(r);
     const used = new Set(S.team.slots.filter(x => x != null)), full = used.size >= G.TEAM_MAX;
     const slot = i => {
       const cur = S.team.slots[i];
@@ -626,13 +625,14 @@
     // 我方在左邊：畫面上後列在左、前列在右（靠近敵人）
     const grid = [0, 1, 2].map(row => `<div class="g6row">${slot(3 + row)}${slot(row)}</div>`).join('');
     const can = B.canFight(r.id);
-    const why = { money: `現金不夠付賭注 $${stake}`, team: '至少要派 1 隻上場', owned: '已經收購了' }[can];
+    const why = { team: '至少要派 1 隻上場', owned: '已經收購了' }[can];
     const head = spar ? `<section class="card"><h3>${ic('sword')}切磋 ${r.name}（分店）</h3>
         <div class="kv"><span>對手</span><b>Lv${r.lvl}・${t.slots.filter(Boolean).length} 隻</b><span>贏了</span><b class="good">+$${G.sparReward(r)}（日收 10%）</b>
           <span>輸了</span><b>不扣錢</b><span>我的現金</span><b>${money(S.money)}</b></div>`
       : `<section class="card"><h3>${ic('sword')}挑戰 ${r.name}</h3>
-        <div class="kv"><span>對手</span><b>Lv${r.lvl}・${t.slots.filter(Boolean).length} 隻</b><span>對方存款</span><b>$${w.cash}</b>
-          <span>賭注</span><b>$${stake}</b><span>我的現金</span><b class="${S.money < stake ? 'bad' : ''}">${money(S.money)}</b></div>`;
+        <div class="kv"><span>對手</span><b>Lv${r.lvl}・${t.slots.filter(Boolean).length} 隻</b><span>贏了</span><b class="good">直接收購</b>
+          <span>輸了</span><b>不扣錢</b><span>收購後日收</span><b class="good">+$${G.branchIncome(r)}</b></div>
+        ${cut ? `<p class="warn">網軍攻擊中：對方全體 HP -${Math.round(cut * 100)}%</p>` : ''}`;
     return `${head}
         <p class="muted">出手順序：我方先，雙方輪流；各自從前列到後列、上到下。單體攻擊打面前最近的，影子系打後列。</p>
         <p class="tipline">直接點左邊戰場上的格子（或格子旁的頭貼鈕），就能從列表挑誰上場。</p></section>
@@ -640,7 +640,7 @@
         <div class="g6head"><span>後列</span><span>前列 → 敵人</span></div>${grid}
         <div class="brow"><button data-auto>自動配置</button><button data-clear>清空</button></div></section>
       <section class="card">${why ? `<p class="bad">${why}</p>` : ''}
-        <button class="primary big" data-fight ${can !== 'ok' ? 'disabled' : ''}>${spar ? `開始切磋！（贏 +$${G.sparReward(r)}）` : `開戰！（賭注 $${stake}）`}</button>
+        <button class="primary big" data-fight ${can !== 'ok' ? 'disabled' : ''}>${spar ? `開始切磋！（贏 +$${G.sparReward(r)}）` : '開戰！（贏了就收購）'}</button>
         <button class="big2" data-view="map">返回地圖</button></section>
       <section class="card"><h3>組合技</h3>${comboChart()}</section>`;
   }
@@ -762,13 +762,13 @@
       const w = G.S.world.shops[r.id];
       result = `<section class="card result ${R.win ? 'win' : 'lose'}"><h3>${R.win ? '勝利！' : '落敗……'}</h3>
         <div class="kv"><span>${R.spar ? '切磋獎金' : '金錢'}</span><b class="${R.gain < 0 ? 'bad' : 'good'}">${sgn(R.gain)}</b><span>經驗</span><b>每隻 +${R.xp}</b>
-        ${R.spar ? '' : `<span>對方存款</span><b>$${w.cash}</b>`}<span>我的現金</span><b>${money(G.S.money)}</b></div>
+<span>我的現金</span><b>${money(G.S.money)}</b></div>
         ${R.ups.length ? `<p class="good">升級：${R.ups.join('、')}</p>` : ''}
         ${R.acquired ? `<p class="good"><b>收購成功！</b>${r.name} 成為分店，每天 +$${G.branchIncome(r)}。</p>` : ''}
         <div class="brow"><button data-view="map">回地圖</button><button class="primary" data-prep>${w.owned ? '再切磋一次' : '再戰一次'}</button></div></section>`;
     }
     return `<section class="card"><h3>${ic('sword')}我方 vs ${r.name}</h3>
-        <p class="muted">${R.spar ? `切磋（贏 +$${G.sparReward(r)}）` : `賭注 $${R.stake}`}・我方 ${R.start.ours.length} 隻 vs 對手 ${R.start.theirs.length} 隻</p>
+        <p class="muted">${R.spar ? `切磋（贏 +$${G.sparReward(r)}）` : `收購戰（贏了就收購）${R.cut ? `・網軍：對方 HP -${Math.round(R.cut * 100)}%` : ''}`}・我方 ${R.start.ours.length} 隻 vs 對手 ${R.start.theirs.length} 隻</p>
         <p class="muted">播放速度用最上面的 1×／2×／4×，II 暫停。</p><div class="brow"><button data-bskip ${BP.done ? 'disabled' : ''}>跳過</button></div></section>
       ${result}<section class="card"><h3>戰鬥紀錄</h3><ul class="blog" id="blog"></ul></section>`;
   }

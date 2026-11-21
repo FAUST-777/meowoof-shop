@@ -225,32 +225,31 @@
     const S = G.S, r = rival(rid), w = S.world.shops[rid];
     if (!r) return 'owned';
     if (!B.ourMembers().some(Boolean)) return 'team';
-    if (w.owned) return 'ok';                 // 第 13 輪：已收購＝重複切磋，不用賭注
-    if (S.money < G.stake(r)) return 'money';
-    return 'ok';
+    return 'ok';                              // 第 29 輪：不用賭注，打贏一場就收購
   };
   B.fight = function (rid) {
     const ok = B.canFight(rid);
     if (ok !== 'ok') return { err: ok };
-    const S = G.S, r = rival(rid), w = S.world.shops[rid], spar = !!w.owned, stake = spar ? 0 : G.stake(r);
+    const S = G.S, r = rival(rid), w = S.world.shops[rid], spar = !!w.owned, stake = 0;
     const t = B.rivalTeam(r);
     const ours = build(0, B.ourMembers()), theirs = build(1, t.slots);
+    const cut = spar ? 0 : G.sim.rivalHpCut(rid);   // 第 29 輪：網軍——對方全體 HP 減少
+    if (cut) theirs.forEach(u => { u.maxHp = u.hp = Math.max(1, Math.round(u.maxHp * (1 - cut))); });
     const start = { ours: ours.map(u => Object.assign({}, u, { st: {} })), theirs: theirs.map(u => Object.assign({}, u, { st: {} })) };
     const res = simulate(ours, theirs, Math.random);
     const win = res.winner === 0;
     let gain;
     if (spar) { gain = win ? G.sparReward(r) : 0; if (win) w.wins++; else w.losses++; }
-    else if (win) { gain = Math.min(stake, w.cash); w.cash -= gain; w.wins++; }
-    else { gain = -stake; w.cash += stake; w.losses++; }
+    else { gain = 0; if (win) w.wins++; else w.losses++; }
     if (gain) G.sim.spendBattle(gain);
-    const acquired = !spar && win && w.cash <= 0;
+    const acquired = !spar && win;
     if (acquired) { w.cash = 0; w.owned = true; }
     const xp = Math.round(win ? 40 + r.lvl * 18 : 12 + r.lvl * 5), ups = [];
     B.ourMembers().filter(Boolean).forEach(p => {
       const b = p.bt; b.exp += xp;
       while (b.lvl < G.MAX_LV && b.exp >= G.expNeed(b.lvl)) { b.exp -= G.expNeed(b.lvl); b.lvl++; if (!ups.includes(p.name)) ups.push(p.name); }
     });
-    return { rival: r, start, events: res.events, win, gain, acquired, xp, ups, stake, spar };
+    return { rival: r, start, events: res.events, win, gain, acquired, xp, ups, stake, spar, cut };
   };
 
   // 自動配置：挑最強 5 隻再排位置

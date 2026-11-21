@@ -444,15 +444,15 @@ window.G = window.G || {};
   // ---- 廣告 ----
   // days：投放天數（買下當天算第 1 天，同一檔再買＝延長）
   // traffic 來客 / spend 客單 / patience 耐心：都是加成比例，不同廣告可疊加
-  // rep：買下時評價一次加減；rival：每天打烊扣對手存款比例（all＝全部未收購對手、one＝指定一家）
+  // rep：買下時評價一次加減；rival：one＝指定一家對手，hpCut＝收購戰鬥時對方全體 HP 減少比例（第 29 輪：收購不再打存款）
   // risk：買下時被抓包機率（扣 riskRep 評價）
   G.ADS = {
     seo: { name: 'SEO 廣告', cost: 180, days: 3, traffic: 0.2, desc: '搜尋「台北 吸貓」排第一，穩穩帶客。' },
     geo: { name: 'GEO 廣告', cost: 320, days: 3, traffic: 0.25, patience: 0.15, desc: '讓 AI 助理推薦你的店，客人慕名而來、比較有耐心。' },
-    net: { name: '聯播網廣告', cost: 280, days: 2, traffic: 0.35, rival: 'all', rivalPct: 0.02, desc: '橫幅廣告洗遍全網，順便搶走對手一點生意。' },
-    ott: { name: 'OTT 廣告', cost: 600, days: 3, traffic: 0.45, spend: 0.1, rep: 0.2, rival: 'all', rivalPct: 0.03, desc: '串流平台片頭廣告，品牌感大增，客人更捨得花。' },
-    jensen: { name: '黃仁燻代言廣告', cost: 1500, days: 4, traffic: 0.8, spend: 0.25, rep: 0.4, rival: 'all', rivalPct: 0.05, desc: '穿皮衣的大老闆抱著貓說「The more you pet, the more you save」，全世界瘋搶。' },
-    troll: { name: '網軍', cost: 450, days: 3, traffic: 0.1, rival: 'one', rivalPct: 0.12, risk: 0.2, riskRep: 0.5, desc: '指定一家對手狂刷負評，對方存款每天大失血；20% 機率被抓包，評價 -0.5。' },
+    net: { name: '聯播網廣告', cost: 280, days: 2, traffic: 0.35, desc: '橫幅廣告洗遍全網，客人一波一波來。' },
+    ott: { name: 'OTT 廣告', cost: 600, days: 3, traffic: 0.45, spend: 0.1, rep: 0.2, desc: '串流平台片頭廣告，品牌感大增，客人更捨得花。' },
+    jensen: { name: '黃仁燻代言廣告', cost: 1500, days: 4, traffic: 0.8, spend: 0.25, rep: 0.4, desc: '穿皮衣的大老闆抱著貓說「The more you pet, the more you save」，全世界瘋搶。' },
+    troll: { name: '網軍', cost: 450, days: 3, traffic: 0.1, rival: 'one', hpCut: 0.2, risk: 0.2, riskRep: 0.5, desc: '指定一家對手狂刷負評，對方員工士氣崩盤：收購戰鬥時對方全體 HP -20%；20% 機率被抓包，評價 -0.5。' },
   };
   G.AD_ORDER = ['seo', 'geo', 'net', 'ott', 'jensen', 'troll'];
   // 第 8 輪：投放天數可選，價格依天數等比（cost／days＝每天單價）
