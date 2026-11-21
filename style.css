@@ -533,3 +533,10 @@ table.fin small { color: var(--muted); margin-left: 2px; }
 /* 第 33 輪：清空卡片移到置頂提示旁 */
 #deckTip { pointer-events: auto; }
 #deckTip button { padding: 1px 8px; font-size: 12px; color: var(--ink); }
+/* 第 34 輪：iOS Safari 頂部霧化遮罩會取網頁底色（淺紫）蓋住 HUD → 讓頂端顏色跟 HUD 一致 */
+html { background: var(--main); }
+body { background: var(--main); }
+#app { background: var(--bg); }
+@media (max-width: 820px) {
+  body::before { content: ''; position: fixed; left: 0; right: 0; top: 0; height: env(safe-area-inset-top, 0px); background: var(--main); z-index: 5; pointer-events: none; }
+}
