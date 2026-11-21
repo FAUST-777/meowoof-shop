@@ -386,6 +386,32 @@ window.G = window.G || {};
   G.branchIncome = r => Math.round(r.cash * 0.1);              // 收購後每天分店收入（存款降了，比例調高，日收跟以前差不多）
   G.SPAR_PCT = 0.1;                                            // 第 13 輪：已收購分店「重複切磋」打贏＝該店日收的 10%
   G.sparReward = r => Math.max(1, Math.round(G.branchIncome(r) * G.SPAR_PCT));
+
+  // ================= 第 27 輪：南極深淵（地牢即時戰）=================
+  // 地圖上南極大陸的城堡；我方 5 隻 vs 怪物 5 隻，在 11×9 的斜向格子自由走動，只能打十字方向相鄰的格子。
+  // 怪物：el＝屬性（決定特效與組合技）、spd 每秒走幾格、cd 幾秒出手一次、pow 攻擊倍率、st/chance 附加狀態、hits 連擊、
+  //      all＝打身邊十字所有敵人、guard＝每 3 次出手給自己護盾（最大 HP 比例）＋嘲諷、drain＝打到吸血比例、from＝第幾層起出現
+  G.ABYSS = { pos: { lon: -28, lat: -76 }, name: '南極深淵', castle: '冰封古堡' };
+  G.MONSTERS = {
+    slime: { name: '史萊姆', el: 'roll', hp: 100, atk: 14, def: 7, spd: 1.6, cd: 1.3, pow: 1.0, st: 'stun', chance: 0.2, from: 1 },
+    pot: { name: '花盆怪', el: 'claw', hp: 112, atk: 15, def: 9, spd: 1.0, cd: 1.35, pow: 0.7, hits: 2, st: 'bleed', from: 1 },
+    spider: { name: '蜘蛛怪', el: 'fang', hp: 86, atk: 18, def: 5, spd: 2.4, cd: 1.0, pow: 1.15, st: 'bleed', chance: 0.35, from: 2 },
+    bat: { name: '蝙蝠怪', el: 'shadow', hp: 72, atk: 18, def: 4, spd: 2.8, cd: 1.0, pow: 1.0, st: 'mark', from: 3 },
+    turtle: { name: '烏龜怪', el: 'belly', hp: 150, atk: 12, def: 18, spd: 0.8, cd: 1.6, pow: 1.1, guard: 0.25, from: 4 },
+    skull: { name: '骷髏兵', el: 'bone', hp: 108, atk: 17, def: 10, spd: 1.3, cd: 1.3, pow: 1.3, st: 'broken', from: 4 },
+  };
+  // Boss（每 5 層一隻，體積 2×2 格，可以被四面八方圍毆）；輪流出現，第二輪之後更強
+  G.BOSSES = {
+    kingslime: { name: '史萊姆王', el: 'roll', hp: 820, atk: 21, def: 10, spd: 0.8, cd: 1.7, pow: 1.0, all: true, st: 'stun', chance: 0.3, size: 2, desc: '跳起來壓扁身邊所有人，30% 擊暈' },
+    queen: { name: '蜘蛛女王', el: 'fang', hp: 760, atk: 24, def: 8, spd: 1.2, cd: 1.5, pow: 0.9, all: true, st: 'bleed', size: 2, desc: '八隻腳同時亂咬，身邊全部流血' },
+    iceturtle: { name: '冰甲巨龜', el: 'bone', hp: 1050, atk: 20, def: 22, spd: 0.6, cd: 1.8, pow: 1.4, st: 'broken', guard: 0.2, size: 2, desc: '冰甲超硬、會上護盾嘲諷；重擊破甲' },
+    flower: { name: '深淵花妖', el: 'claw', hp: 900, atk: 23, def: 12, spd: 0.9, cd: 1.5, pow: 0.75, all: true, hits: 2, st: 'bleed', drain: 0.3, size: 2, desc: '藤蔓連抽身邊所有人並吸血' },
+  };
+  G.BOSS_ORDER = ['kingslime', 'queen', 'iceturtle', 'flower'];
+  G.abyssMul = f => G.LV_MUL(1 + (f - 1) * 1.2) * (1 + 0.04 * (f - 1));           // 怪物能力倍率（第 1 層≈Lv1）
+  G.abyssReward = f => Math.round((30 + 25 * f) * (1 + 0.08 * f) * (f % 5 === 0 ? 3 : 1));   // 每層獎金，Boss 層 ×3
+  G.abyssXp = f => Math.round((18 + f * 9) * (f % 5 === 0 ? 2 : 1));
+  G.ABYSS_REST = 0.15;   // 過一層：活著的隊員回 15% 最大 HP（倒下的這趟不能再上）
 })();
 
 // ================= 第 6 輪：行銷投放、貓狗改造（付費）=================

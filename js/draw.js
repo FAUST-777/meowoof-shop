@@ -1006,7 +1006,8 @@
       else if (r.lab === 'r') labels.push({ x: x + 7, y: y - 7, text, color, align: 'left' });
       else labels.push({ x, y: y + 7, text, color });
     });
-    { const [ax, ay] = mapXY(0, -81); labels.push({ x: ax, y: ay - 3, text: '南極大陸', color: '#bfe6ff' }); }
+    { const [ax, ay] = mapXY(0, -81); labels.push({ x: ax + 26, y: ay - 3, text: '南極大陸', color: '#bfe6ff' }); }
+    { const [cx, cy] = D.abyssMark(now, selId === 'abyss'); labels.push({ x: cx - 17, y: cy - 16, text: G.ABYSS.name, color: '#d7b8ff', align: 'right' }); }   // 第 27 輪
     vctx.setTransform(1, 0, 0, 1, 0, 0); vctx.imageSmoothingEnabled = false;
     vctx.drawImage(buf, 0, 0, AW * K, AH * K);
     vctx.font = `bold ${R(5.2 * K)}px ${FONT}`; vctx.textAlign = 'center'; vctx.textBaseline = 'top';
@@ -1107,6 +1108,12 @@
         vctx.strokeText(txt, sx * S2, (sy + 4) * S2); vctx.fillStyle = u.side === 0 ? '#cfe6ff' : '#ffd0d0'; vctx.fillText(txt, sx * S2, (sy + 4) * S2);
       });
     }
+    if (sc.mystery) {   // 第 27 輪：南極深淵出戰準備——對面看不到是什麼
+      V = BVW; const [mx, my] = P(1.5, 0.5, 0.4); V = keepV;
+      vctx.font = `bold ${R(16 * S2)}px ${FONT}`; vctx.textBaseline = 'middle'; vctx.lineWidth = Math.max(3, S2 * 1.6); vctx.strokeStyle = '#1d1840';
+      const bob = Math.sin(now / 400) * S2;
+      vctx.strokeText('???', mx * S2, my * S2 + bob); vctx.fillStyle = '#d7b8ff'; vctx.fillText('???', mx * S2, my * S2 + bob);
+    }
     if (sc.banner) {
       vctx.font = `bold ${R(7 * S2)}px ${FONT}`; vctx.textBaseline = 'middle';
       const w = vctx.measureText(sc.banner).width + 16 * K, x = Math.max(w / 2 + 4 * K, 72 * S2), y = 12 * S2;
@@ -1194,5 +1201,278 @@
     if (G.S.build) return null;
     G.S.pets.forEach(p => { const [x, y] = feet(p); const d = Math.hypot(x - mx, y - PET_UP - 6 - my); if (d < bd) { bd = d; best = p; } });
     return best;
+  };
+
+  // ================= 第 27 輪：南極深淵 =================
+  // ---- 怪物（程式繪製，原點＝腳下；s＝尺寸基準，Boss 用 2 倍）----
+  function drawMonster(c, type, x, y, s, a, hurt) {
+    c.save(); c.translate(x, y); c.lineJoin = 'round'; c.lineCap = 'round';
+    const lw = 1, eye = (ex, ey, col, w, h) => { c.fillStyle = col || EYE; c.fillRect(R(ex), R(ey), w || Math.max(1, R(s * 0.1)), h || Math.max(2, R(s * 0.18))); };
+    if (type === 'slime' || type === 'kingslime') {
+      const sq = Math.sin(a * 6) * 0.08, king = type === 'kingslime', col = king ? '#5bb8ff' : '#72d98a';
+      ell(c, 0, -s * 0.38 * (1 - sq), s * 0.62 * (1 + sq), s * 0.44 * (1 - sq)); fs(c, col, lw);
+      ell(c, 0, -s * 0.16, s * 0.5 * (1 + sq), s * 0.14); c.fillStyle = shade(col, -0.18); c.fill();
+      ell(c, -s * 0.26, -s * 0.6, s * 0.12, s * 0.08); c.fillStyle = '#ffffff'; c.fill();
+      eye(s * 0.02, -s * 0.48); eye(s * 0.3, -s * 0.48);
+      c.fillStyle = EYE; c.fillRect(R(s * 0.1), R(-s * 0.24), R(s * 0.16), 1);
+      if (king) {   // 王冠
+        const cy = -s * 0.8 * (1 - sq);
+        c.beginPath(); c.moveTo(-s * 0.3, cy); c.lineTo(-s * 0.3, cy - s * 0.3); c.lineTo(-s * 0.15, cy - s * 0.15); c.lineTo(0, cy - s * 0.36); c.lineTo(s * 0.15, cy - s * 0.15); c.lineTo(s * 0.3, cy - s * 0.3); c.lineTo(s * 0.3, cy); c.closePath(); fs(c, '#ffd34d', lw);
+        c.fillStyle = '#ff4f9a'; c.fillRect(R(-1), R(cy - s * 0.12), 2, 2);
+      }
+    } else if (type === 'pot' || type === 'flower') {
+      const fl = type === 'flower', sw = Math.sin(a * 3) * s * 0.08;
+      // 花盆
+      c.beginPath(); c.moveTo(-s * 0.4, -s * 0.5); c.lineTo(s * 0.4, -s * 0.5); c.lineTo(s * 0.3, 0); c.lineTo(-s * 0.3, 0); c.closePath(); fs(c, fl ? '#3a2a44' : '#c8663a', lw);
+      rr(c, -s * 0.46, -s * 0.62, s * 0.92, s * 0.16, 1); fs(c, fl ? '#5a3f6a' : '#e07f4f', lw);
+      eye(-s * 0.18, -s * 0.38, fl ? '#ff4f9a' : EYE); eye(s * 0.1, -s * 0.38, fl ? '#ff4f9a' : EYE);
+      c.fillStyle = EYE; c.fillRect(R(-s * 0.14), R(-s * 0.14), R(s * 0.3), 1);
+      // 莖、葉
+      c.strokeStyle = OUT; c.lineWidth = 3; c.beginPath(); c.moveTo(0, -s * 0.62); c.quadraticCurveTo(sw, -s * 0.9, sw * 1.5, -s * 1.12); c.stroke();
+      c.strokeStyle = '#4caf50'; c.lineWidth = 1.4; c.stroke();
+      ell(c, -s * 0.24, -s * 0.8, s * 0.2, s * 0.08, -0.5); fs(c, '#5cc45f', lw); ell(c, s * 0.26, -s * 0.86, s * 0.2, s * 0.08, 0.5); fs(c, '#5cc45f', lw);
+      const hx = sw * 1.5, hy = -s * 1.22;
+      if (fl) {   // 深淵花妖：紫色大花＋獠牙口
+        for (let i = 0; i < 6; i++) { const ang = i * Math.PI / 3 + a; ell(c, hx + Math.cos(ang) * s * 0.26, hy + Math.sin(ang) * s * 0.2, s * 0.2, s * 0.13, ang); fs(c, '#b04ad0', lw); }
+        ell(c, hx, hy, s * 0.22, s * 0.18); fs(c, '#ffd34d', lw);
+        ell(c, hx, hy + s * 0.02, s * 0.14, s * 0.08); c.fillStyle = '#5a1030'; c.fill();
+        c.fillStyle = '#ffffff'; c.fillRect(R(hx - s * 0.1), R(hy - s * 0.04), 1, 2); c.fillRect(R(hx + s * 0.08), R(hy - s * 0.04), 1, 2);
+        // 藤蔓
+        c.strokeStyle = '#3f8f4a'; c.lineWidth = 1.2;
+        [-1, 1].forEach(d => { c.beginPath(); c.moveTo(d * s * 0.35, -s * 0.55); c.quadraticCurveTo(d * s * 0.8, -s * 0.9 + Math.sin(a * 4 + d) * s * 0.1, d * s * 0.7, -s * 0.3); c.stroke(); });
+      } else {    // 花盆怪：捕蠅草的頭
+        const open = (Math.sin(a * 5) + 1) * 0.08;
+        ell(c, hx, hy - s * 0.06 - open * s, s * 0.24, s * 0.12); fs(c, '#e84f5f', lw);
+        ell(c, hx, hy + s * 0.06 + open * s, s * 0.24, s * 0.12); fs(c, '#e84f5f', lw);
+        c.fillStyle = '#ffffff'; for (let i = -1; i <= 1; i++) { c.fillRect(R(hx + i * s * 0.12), R(hy - open * s), 1, 1); }
+      }
+    } else if (type === 'spider' || type === 'queen') {
+      const q = type === 'queen', col = q ? '#4a2a5f' : '#3a3046', lg = Math.sin(a * (q ? 8 : 14)) * s * 0.06;
+      c.strokeStyle = OUT; c.lineWidth = q ? 2.2 : 1.4;
+      for (let i = 0; i < 4; i++) [-1, 1].forEach(d => {
+        const bx = d * s * 0.12, by = -s * 0.3, kx = d * s * (0.45 + i * 0.05), ky = -s * (0.55 - i * 0.08) + (i % 2 ? lg : -lg), fx2 = d * s * (0.5 + i * 0.1), fy = -s * 0.02;
+        c.beginPath(); c.moveTo(bx, by); c.lineTo(kx, ky); c.lineTo(fx2, fy); c.stroke();
+      });
+      ell(c, -s * 0.18, -s * 0.36, s * 0.34, s * 0.28); fs(c, col, lw);   // 肚子
+      if (q) { c.fillStyle = '#ff3b4f'; c.fillRect(R(-s * 0.22), R(-s * 0.46), 2, 2); c.fillRect(R(-s * 0.2), R(-s * 0.36), 2, 2); }
+      else { c.fillStyle = shade(col, 0.25); c.fillRect(R(-s * 0.3), R(-s * 0.48), 2, 1); c.fillRect(R(-s * 0.16), R(-s * 0.4), 2, 1); }
+      ell(c, s * 0.2, -s * 0.32, s * 0.2, s * 0.18); fs(c, shade(col, 0.1), lw);   // 頭
+      c.fillStyle = '#ff4d4d'; [[0.16, -0.38], [0.28, -0.38], [0.2, -0.3], [0.32, -0.3]].forEach(([ex, ey]) => c.fillRect(R(s * ex), R(s * ey), 1, 1));
+      if (q) {   // 女王：后冠＋獠牙
+        c.fillStyle = '#ffd34d'; c.fillRect(R(s * 0.1), R(-s * 0.56), R(s * 0.22), 2); c.fillRect(R(s * 0.1), R(-s * 0.6), 1, 2); c.fillRect(R(s * 0.2), R(-s * 0.62), 1, 2); c.fillRect(R(s * 0.3), R(-s * 0.6), 1, 2);
+        c.fillStyle = '#ffffff'; c.fillRect(R(s * 0.3), R(-s * 0.18), 1, 2); c.fillRect(R(s * 0.36), R(-s * 0.18), 1, 2);
+      }
+    } else if (type === 'turtle' || type === 'iceturtle') {
+      const ice = type === 'iceturtle', shell = ice ? '#8fd0ee' : '#5a8f4a', skin = ice ? '#4a6f8f' : '#9cc46a', st = Math.sin(a * 4) * s * 0.03;
+      [[-0.32, 0], [0.3, 0]].forEach(([dx]) => { ell(c, s * dx, -s * 0.08, s * 0.12, s * 0.1); fs(c, skin, lw); });
+      ell(c, s * 0.52 + st, -s * 0.34, s * 0.2, s * 0.17); fs(c, skin, lw);   // 頭
+      eye(s * 0.56 + st, -s * 0.4);
+      c.beginPath(); c.moveTo(-s * 0.55, -s * 0.15); c.quadraticCurveTo(-s * 0.5, -s * 0.78, 0, -s * 0.8); c.quadraticCurveTo(s * 0.5, -s * 0.78, s * 0.52, -s * 0.15); c.closePath(); fs(c, shell, lw);
+      c.strokeStyle = shade(shell, -0.3); c.lineWidth = 1;
+      c.beginPath(); c.moveTo(-s * 0.2, -s * 0.62); c.lineTo(s * 0.2, -s * 0.62); c.lineTo(s * 0.3, -s * 0.35); c.lineTo(-s * 0.3, -s * 0.35); c.closePath(); c.stroke();
+      c.fillStyle = shade(shell, -0.25); c.fillRect(R(-s * 0.55), R(-s * 0.18), R(s * 1.07), 1);
+      if (ice) {   // 冰刺
+        [[-0.3, -0.7], [0, -0.82], [0.3, -0.7]].forEach(([dx, dy]) => { c.beginPath(); c.moveTo(s * dx - s * 0.08, s * dy + s * 0.04); c.lineTo(s * dx, s * dy - s * 0.24); c.lineTo(s * dx + s * 0.08, s * dy + s * 0.04); c.closePath(); fs(c, '#eaf8ff', lw); });
+      }
+    } else if (type === 'bat') {
+      const fly = -s * 0.5 + Math.sin(a * 5) * s * 0.1, fl = Math.sin(a * 16) * 0.5;
+      ell(c, 0, -s * 0.05, s * 0.2, s * 0.06); c.fillStyle = 'rgba(0,0,0,.25)'; c.fill();
+      [-1, 1].forEach(d => { c.beginPath(); c.moveTo(d * s * 0.1, fly - s * 0.2); c.lineTo(d * s * 0.6, fly - s * 0.38 - fl * s * 0.3); c.lineTo(d * s * 0.48, fly - s * 0.08); c.lineTo(d * s * 0.3, fly - s * 0.14); c.lineTo(d * s * 0.16, fly); c.closePath(); fs(c, '#4a3560', lw); });
+      ell(c, 0, fly - s * 0.18, s * 0.2, s * 0.22); fs(c, '#5c4278', lw);
+      c.beginPath(); c.moveTo(-s * 0.16, fly - s * 0.32); c.lineTo(-s * 0.1, fly - s * 0.52); c.lineTo(-s * 0.02, fly - s * 0.36); c.moveTo(s * 0.16, fly - s * 0.32); c.lineTo(s * 0.1, fly - s * 0.52); c.lineTo(s * 0.02, fly - s * 0.36); fs(c, '#5c4278', lw);
+      c.fillStyle = '#ffd34d'; c.fillRect(R(-s * 0.1), R(fly - s * 0.24), 1, 1); c.fillRect(R(s * 0.06), R(fly - s * 0.24), 1, 1);
+      c.fillStyle = '#ffffff'; c.fillRect(R(-s * 0.04), R(fly - s * 0.1), 1, 1); c.fillRect(R(s * 0.02), R(fly - s * 0.1), 1, 1);
+    } else if (type === 'skull') {
+      const bob = Math.sin(a * 4) * s * 0.03, bone = '#ece6d6';
+      c.fillStyle = bone; c.strokeStyle = OUT;
+      [[-0.12], [0.1]].forEach(([dx]) => { c.fillRect(R(s * dx), R(-s * 0.3), 2, R(s * 0.3)); });
+      rr(c, -s * 0.22, -s * 0.62 + bob, s * 0.44, s * 0.34, 2); fs(c, bone, lw);   // 肋骨
+      c.fillStyle = OUT; [0.52, 0.44, 0.36].forEach(k => c.fillRect(R(-s * 0.16), R(-s * k + bob), R(s * 0.32), 1));
+      ell(c, s * 0.02, -s * 0.86 + bob, s * 0.26, s * 0.22); fs(c, bone, lw);   // 頭骨
+      c.fillStyle = EYE; c.fillRect(R(-s * 0.1), R(-s * 0.9 + bob), 2, 2); c.fillRect(R(s * 0.08), R(-s * 0.9 + bob), 2, 2);
+      c.fillRect(R(-s * 0.06), R(-s * 0.74 + bob), R(s * 0.16), 1);
+      c.strokeStyle = OUT; c.lineWidth = 2.4; c.beginPath(); c.moveTo(s * 0.3, -s * 0.5 + bob); c.lineTo(s * 0.52, -s * 1.0 + bob); c.stroke();   // 骨劍
+      c.strokeStyle = '#cfd6e0'; c.lineWidth = 1.2; c.stroke();
+    }
+    c.restore();
+  }
+  const MON_W = 40, MON_H = 48, MON_AX = 20, MON_AY = 38, BOSS_K = 2.6;   // 一般怪的畫布；Boss 放大 2.6 倍（佔 2×2 格）
+  function monSprite(type, f, boss) {
+    return cached(`m|${type}|${f}`, () => {
+      const k = boss ? BOSS_K : 1, c = mk(R(MON_W * k), R(MON_H * k));
+      drawMonster(c.getContext('2d'), type, R(MON_AX * k), R(MON_AY * k), R(T * 0.38 * k), f * 0.18);
+      return pixelize(c, { k: 14, keep: [EYE, OUT, '#ff4d4d', '#ffd34d', '#ffffff'] });
+    });
+  }
+  D.monIcon = (type, boss) => cropScale(monSprite(type, 0, boss), boss ? 1 : 3);
+
+  // ---- 地牢場地（跟店面一樣大的 11×9 斜向格子）----
+  let dunC = null, dunTorches = [];
+  function buildDungeon() {
+    dunC = mk(AW, AH); const keep = ctx; ctx = dunC.getContext('2d');
+    const C = G.COLS, Rw = G.ROWS, c = ctx, rand = G.rng(27);
+    c.fillStyle = '#07080d'; c.fillRect(0, 0, AW, AH);
+    // 地板：冰冷的石磚、裂縫、青苔、結霜
+    for (let y = 0; y < Rw; y++) for (let x = 0; x < C; x++) {
+      const h = hash(x, y), base = h < 0.12 ? '#2f4a5a' : (x + y) % 2 ? '#353a48' : '#30343f';
+      face(c, [P(x, y, 0), P(x + 1, y, 0), P(x + 1, y + 1, 0), P(x, y + 1, 0)], shade(base, (h - 0.5) * 0.12), '#1c1f28');
+      inPlane(floorM(), () => {
+        if (h > 0.7) { c.fillStyle = '#1c1f28'; c.fillRect(x + 0.2, y + 0.3 + h * 0.3, 0.5, 0.04); c.fillRect(x + 0.45, y + 0.3 + h * 0.3, 0.04, 0.3); }
+        if (h > 0.3 && h < 0.4) { c.fillStyle = '#3f6650'; c.fillRect(x + 0.1, y + 0.6, 0.3, 0.1); c.fillRect(x + 0.2, y + 0.7, 0.2, 0.1); }
+        if (h < 0.12) { c.fillStyle = '#a9d3ea'; c.fillRect(x + 0.3, y + 0.3, 0.06, 0.06); c.fillRect(x + 0.6, y + 0.55, 0.06, 0.06); }
+      });
+    }
+    // 前緣厚度
+    face(c, [P(C, 0, 0), P(C, Rw, 0), P(C, Rw, -0.35), P(C, 0, -0.35)], '#1d2029');
+    face(c, [P(0, Rw, 0), P(C, Rw, 0), P(C, Rw, -0.35), P(0, Rw, -0.35)], '#15171e');
+    // 後牆：石磚＋灰縫
+    const H = WH;
+    const wall = (onX, L, col) => {
+      const pt = (a, z) => (onX ? P(a, 0, z) : P(0, a, z));
+      face(c, [pt(0, 0), pt(L, 0), pt(L, H), pt(0, H)], col);
+      c.strokeStyle = shade(col, -0.35); c.lineWidth = 1;
+      for (let k = 1; k < 6; k++) { const z = H * k / 6; c.beginPath(); c.moveTo(...pt(0, z)); c.lineTo(...pt(L, z)); c.stroke(); }
+      for (let k = 0; k < 6; k++) for (let a = (k % 2) * 0.5; a < L; a += 1) { const z0 = H * k / 6, z1 = H * (k + 1) / 6; c.beginPath(); c.moveTo(...pt(a, z0)); c.lineTo(...pt(a, z1)); c.stroke(); }
+      // 冰柱
+      c.fillStyle = '#cfeaf8';
+      for (let a = 0.3; a < L; a += 0.9 + rand() * 0.6) { const [sx, sy] = pt(a, H), n = 2 + Math.floor(rand() * 4); for (let i = 0; i < n; i++) c.fillRect(R(sx), R(sy + i), Math.max(1, 2 - Math.floor(i / 2)), 1); }
+    };
+    wall(false, Rw, '#2a2e3b'); wall(true, C, '#333847');
+    face(c, [P(-CAP, -CAP, H), P(C, -CAP, H), P(C, 0, H), P(0, 0, H)], '#4a5266');
+    face(c, [P(-CAP, -CAP, H), P(0, 0, H), P(0, Rw, H), P(-CAP, Rw, H)], '#424a5c');
+    // 牆上的鐵鍊、門（右後牆中間：怪物從這裡湧出）
+    const chain = (onX, a) => { c.fillStyle = '#6b7282'; for (let i = 0; i < 6; i++) { const [sx, sy] = onX ? P(a, 0, H - 0.2 - i * 0.12) : P(0, a, H - 0.2 - i * 0.12); c.fillRect(R(sx), R(sy), 1, 2); } };
+    chain(true, 2.2); chain(true, 7.6); chain(false, 6.3);
+    { const a0 = C / 2 - 0.8, a1 = C / 2 + 0.8;
+      face(c, [P(a0, 0, 0), P(a1, 0, 0), P(a1, 0, 1.2), P(a0, 0, 1.2)], '#120c18', '#4a5266');
+      c.fillStyle = '#ff4d4d'; [[a0 + 0.55, 0.75], [a1 - 0.55, 0.75]].forEach(([a, z]) => { const [sx, sy] = P(a, 0, z); c.fillRect(R(sx), R(sy), 2, 1); }); }   // 門裡的紅眼
+    // 地上雜物：骨頭、頭骨、冰晶、蜘蛛網
+    const bone = (x, y) => { const [sx, sy] = P(x, y, 0); c.fillStyle = '#d8d2c0'; c.fillRect(R(sx - 3), R(sy), 6, 1); c.fillRect(R(sx - 4), R(sy - 1), 1, 3); c.fillRect(R(sx + 3), R(sy - 1), 1, 3); };
+    [[3.3, 7.7], [7.4, 1.4], [5.6, 6.2], [1.6, 4.5], [8.8, 8.5]].forEach(([x, y]) => bone(x, y));
+    const skullAt = (x, y) => { const [sx, sy] = P(x, y, 0); ell(c, sx, sy - 2, 3, 2.6); fs(c, '#e4dfcf', 1); c.fillStyle = EYE; c.fillRect(R(sx - 2), R(sy - 3), 1, 1); c.fillRect(R(sx + 1), R(sy - 3), 1, 1); };
+    skullAt(0.4, 8.5); skullAt(10.5, 0.5);
+    const crystal = (x, y, h) => { const [sx, sy] = P(x, y, 0); c.beginPath(); c.moveTo(sx - 2, sy); c.lineTo(sx, sy - h); c.lineTo(sx + 2, sy); c.closePath(); fs(c, '#8fd0ee', 1); c.fillStyle = '#eaf8ff'; c.fillRect(R(sx - 1), R(sy - h + 2), 1, 2); };
+    crystal(0.3, 0.6, 9); crystal(0.6, 0.3, 6); crystal(10.6, 8.6, 8); crystal(4.5, 8.7, 5);
+    c.strokeStyle = 'rgba(220,230,240,.55)'; c.lineWidth = 1;   // 牆角蜘蛛網
+    { const [ox, oy] = P(0, 0, H - 0.05); for (let i = 0; i < 4; i++) { c.beginPath(); c.moveTo(ox, oy); c.lineTo(ox - 14 + i * 9, oy + 10 - Math.abs(i - 1.5) * 2); c.stroke(); }
+      [5, 9].forEach(r => { c.beginPath(); c.moveTo(ox - r * 1.4, oy + r * 0.7); c.quadraticCurveTo(ox, oy + r * 0.9, ox + r * 1.3, oy + r * 0.6); c.stroke(); }); }
+    pixelize(dunC, { k: 40 });
+    dunTorches = [[true, 1.2], [true, C - 1.2], [true, 4.3], [false, 2.0], [false, Rw - 1.6]].map(([onX, a]) => (onX ? P(a, 0, 1.45) : P(0, a, 1.45)));
+    ctx = keep;
+  }
+  function torch(sx, sy, t, i) {
+    const c = ctx; sx = R(sx); sy = R(sy);
+    c.fillStyle = '#4a3328'; c.fillRect(sx - 1, sy, 2, 5); c.fillStyle = '#6b7282'; c.fillRect(sx - 2, sy, 4, 1);
+    const fl = Math.sin(t * 13 + i * 2) > 0;
+    c.globalAlpha = 0.1; c.fillStyle = '#ffd890'; ell(c, sx, sy - 2, 12, 8); c.fill(); c.globalAlpha = 0.12; ell(c, sx, sy - 3, 6, 4); c.fill(); c.globalAlpha = 1;
+    c.fillStyle = '#ff7a2f'; c.fillRect(sx - 2, sy - 4, 4, 4); c.fillStyle = '#ffd34d'; c.fillRect(sx - 1, sy - (fl ? 6 : 5), 2, fl ? 5 : 4);
+    c.fillStyle = '#ffffff'; c.fillRect(sx, sy - 2, 1, 1);
+  }
+  // run＝G.abyss.run
+  D.renderAbyss = function (now, run) {
+    if (!buf || !run) return;
+    if (!dunC) buildDungeon();
+    const t = now / 1000, keepV = V;
+    ctx = bctx; ctx.imageSmoothingEnabled = false; ctx.globalAlpha = 1;
+    ctx.drawImage(dunC, 0, 0);
+    dunTorches.forEach(([sx, sy], i) => torch(sx, sy, t, i));
+    const cen = u => [u.x + u.size / 2, u.y + u.size / 2];
+    const pos = u => {
+      let [wx, wy] = cen(u);
+      if (u.lunge > 0) { const k = Math.sin((0.3 - u.lunge) / 0.3 * Math.PI) * 0.35, d = Math.hypot(u.lx, u.ly) || 1; wx += u.lx / d * k; wy += u.ly / d * k; }
+      return P(wx, wy, 0);
+    };
+    const list = run.units.slice().sort((a, b) => (a.hp > 0) - (b.hp > 0) || (a.x + a.y + a.size) - (b.x + b.y + b.size));
+    list.forEach(u => {
+      const [sx, sy] = pos(u), dead = u.hp <= 0;
+      ctx.globalAlpha = 0.25; blit(shadowSprite(u.boss ? 36 : 12), sx - (u.boss ? 19 : 7), sy - 1); ctx.globalAlpha = 1;
+      if (!dead && u.flash > 0 && Math.floor(now / 60) % 2) return;
+      if (dead) ctx.globalAlpha = 0.4;
+      if (u.kind === 'pet') {
+        const mode = dead ? 'sleep' : u.moving ? 'walk' : u.lunge > 0 ? 'happy' : 'sit', fr = PET_FR[mode];
+        blit(petSprite(u, mode, Math.floor(u.anim / fr[0]) % 4), sx - SAX, sy - PET_UP - SAY, u.face < 0);
+      } else if (dead) {
+        ctx.globalAlpha = 0.3; const spr = monSprite(u.mon, 0, u.boss); blit(spr, sx - R(MON_AX * (u.boss ? BOSS_K : 1)), sy - R(MON_AY * (u.boss ? BOSS_K : 1)) + 3, u.face > 0);
+      } else {
+        const spr = monSprite(u.mon, Math.floor(u.anim / 0.12) % 8, u.boss);   // 怪物圖預設臉朝右 → 往左走要翻
+        blit(spr, sx - R(MON_AX * (u.boss ? BOSS_K : 1)), sy - R(MON_AY * (u.boss ? BOSS_K : 1)), u.face < 0);
+      }
+      ctx.globalAlpha = 1;
+    });
+    // 血條、狀態
+    list.forEach(u => {
+      if (u.hp <= 0) return;
+      const [sx, sy] = pos(u), top = u.kind === 'pet' ? sy - PET_UP - 18 : sy - (u.boss ? 62 : 26);
+      bar(sx, top, u.boss ? 30 : 14, u.hp / u.maxHp, u.side === 0 ? '#5ad17a' : '#ff6b6b');
+      if (u.st.shield) { ctx.fillStyle = '#ffb3c7'; ctx.fillRect(R(sx - (u.boss ? 15 : 7)), R(top - 2), R((u.boss ? 30 : 14) * Math.min(1, u.st.shield / u.maxHp)), 1); }
+      Object.keys(u.st).filter(k => k !== 'shield').forEach((k, i) => icon('st_' + k, sx - 4 + i * 5, top - 5));
+    });
+    (run.bursts || []).forEach(b => {
+      const [sx, sy] = P(b.x + 0.5, b.y + 0.5, 0);
+      ctx.save(); ctx.globalAlpha = b.k > 0.6 ? (1 - b.k) / 0.4 : 1;
+      hitFx(b.fx, sx, sy - (b.big ? 30 : 12), b.k, b.color);
+      ctx.restore();
+    });
+    (run.fx || []).forEach(e => {
+      const [sx, sy] = P(e.x + 0.5, e.y + 0.5, 0), spr = ICONS[e.text] ? iconSprite(e.text) : textSprite(e.text, e.color);
+      ctx.globalAlpha = e.k > 0.7 ? (1 - e.k) / 0.3 : 1;
+      blit(spr, sx - spr.width / 2, sy - (e.big ? 66 : 30) - e.k * 10);
+      ctx.globalAlpha = 1;
+    });
+    V = keepV;
+    vctx.setTransform(1, 0, 0, 1, 0, 0); vctx.imageSmoothingEnabled = false;
+    vctx.clearRect(0, 0, cv.width, cv.height);
+    vctx.drawImage(buf, 0, 0, AW * K, AH * K);
+    // 名字（高解析度小字）
+    vctx.textAlign = 'center'; vctx.lineJoin = 'round'; vctx.textBaseline = 'top';
+    vctx.font = `bold ${R(4.6 * K)}px ${FONT}`; vctx.lineWidth = Math.max(2, K * 0.9); vctx.strokeStyle = '#0b0820';
+    list.forEach(u => {
+      if (u.hp <= 0) return;
+      const [sx, sy] = pos(u);
+      vctx.strokeText(u.name, sx * K, (sy + 2) * K); vctx.fillStyle = u.side === 0 ? '#cfe6ff' : u.boss ? '#ffd34d' : '#ffb0b0'; vctx.fillText(u.name, sx * K, (sy + 2) * K);
+    });
+    // 上方橫幅
+    const f = run.floor, boss = f % 5 === 0;
+    const banner = (txt, y, col, size) => {
+      vctx.font = `bold ${R(size * K)}px ${FONT}`; vctx.textBaseline = 'middle';
+      const w = vctx.measureText(txt).width + 14 * K, x = AW * K / 2;
+      vctx.fillStyle = 'rgba(11,8,32,.86)'; vctx.fillRect(x - w / 2, y - size * 0.95 * K, w, size * 1.9 * K);
+      vctx.strokeStyle = col; vctx.lineWidth = K; vctx.strokeRect(x - w / 2, y - size * 0.95 * K, w, size * 1.9 * K);
+      vctx.fillStyle = col; vctx.fillText(txt, x, y + K * 0.5);
+    };
+    banner(`南極深淵 B${f}${boss ? '・Boss' : ''}`, 11 * K, boss ? '#ff6b6b' : '#a9d3ea', 7);
+    if (run.combo) banner(run.combo.text, 26 * K, '#ff4f9a', 5.5);
+    if (run.state === 'clear') banner(`第 ${f} 層清空！ +$${run.gain}`, AH * K * 0.42, '#ffd34d', 10);
+    if (run.state === 'dead') banner('全滅……', AH * K * 0.42, '#ff8a8a', 10);
+  };
+
+  // ---- 世界地圖：南極大陸的冰封城堡 ----
+  function castleSprite() {
+    return cached('castle', () => {
+      const c = mk(30, 30), x = c.getContext('2d'), st = '#b9d4e6', dk = '#7f9fb8';
+      x.fillStyle = OUT; x.fillRect(3, 9, 24, 19);
+      x.fillStyle = st; x.fillRect(4, 14, 22, 13);
+      x.fillStyle = OUT; x.fillRect(2, 6, 8, 22); x.fillRect(20, 6, 8, 22); x.fillRect(11, 3, 8, 12);
+      x.fillStyle = st; x.fillRect(3, 9, 6, 18); x.fillRect(21, 9, 6, 18); x.fillStyle = '#d7ebf4'; x.fillRect(12, 6, 6, 9);
+      x.fillStyle = st; [3, 7].forEach(i => x.fillRect(i, 7, 2, 2)); [21, 25].forEach(i => x.fillRect(i, 7, 2, 2)); [12, 16].forEach(i => x.fillRect(i, 4, 2, 2));
+      x.fillStyle = dk; x.fillRect(3, 20, 6, 1); x.fillRect(21, 20, 6, 1); x.fillRect(4, 24, 22, 1);
+      x.fillStyle = '#1a1030'; x.fillRect(12, 19, 6, 8); x.fillRect(13, 18, 4, 1);   // 門
+      x.fillStyle = '#ff4d4d'; x.fillRect(13, 21, 1, 1); x.fillRect(16, 21, 1, 1);   // 門裡的紅眼
+      x.fillStyle = '#1a1030'; x.fillRect(5, 12, 2, 3); x.fillRect(23, 12, 2, 3); x.fillRect(14, 9, 2, 3);
+      x.fillStyle = OUT; x.fillRect(14, 0, 1, 4); x.fillStyle = '#a070ff'; x.fillRect(15, 0, 4, 2);   // 旗子
+      x.fillStyle = '#ffffff'; x.fillRect(9, 9, 1, 2); x.fillRect(20, 9, 1, 2);
+      return c;
+    });
+  }
+  D.abyssMark = function (now, sel) {
+    const [x, y] = mapXY(G.ABYSS.pos.lon, G.ABYSS.pos.lat), t = now / 1000;
+    if (sel && Math.floor(t * 3) % 2 === 0) blit(ringSprite(), x - 13, y - 1);
+    blit(castleSprite(), x - 15, y - 27);
+    return [x, y];
+  };
+  D.pickAbyssAt = function (clientX, clientY) {
+    const r = cv.getBoundingClientRect(), mx = (clientX - r.left) * AW / r.width, my = (clientY - r.top) * AH / r.height;
+    const [x, y] = mapXY(G.ABYSS.pos.lon, G.ABYSS.pos.lat);
+    return Math.hypot(x - mx, y - 12 - my) < 16;
   };
 })();

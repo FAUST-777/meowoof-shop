@@ -409,3 +409,18 @@ table.fin small { color: var(--muted); margin-left: 2px; }
 #cv { transform-origin: 0 0; }
 #camTip { position: absolute; left: 50%; bottom: 8px; transform: translateX(-50%); z-index: 3; max-width: 92%; padding: 4px 12px; border-radius: 14px; background: rgba(20, 14, 40, .82); color: #fff; font-size: 13px; font-weight: bold; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none; }
 .tutcard { border-color: #ffd166; }
+
+/* 第 27 輪：南極深淵 */
+.rrow.abyss { background: #2b2148; color: #e6d6ff; border-color: #a070ff; }
+.rrow.abyss.on { background: #4a2f80; }
+.rrow.abyss img { height: 22px; }
+.card.abyss h3 { color: #d7b8ff; }
+.card .mons { display: flex; gap: 6px; flex-wrap: wrap; align-items: flex-end; margin: 4px 0 8px; }
+.card .mons .pxi { height: 30px; }
+.arow { display: grid; grid-template-columns: 5em 1fr auto; align-items: center; gap: 6px; font-size: 13px; margin: 3px 0; }
+.arow span { font-size: 12px; color: var(--muted); white-space: nowrap; }
+.arow.down { opacity: .5; }
+.arow.down b { text-decoration: line-through; }
+.blog li.sys { border-left-color: #f2b01e; background: #fff6d8; color: #7a4f00; font-weight: bold; }
+#abyssBar { position: absolute; z-index: 4; left: 50%; bottom: 18px; transform: translateX(-50%); display: flex; gap: 12px; }
+#abyssBar button { font-size: 18px; padding: 10px 22px; min-width: 120px; box-shadow: 3px 3px 0 #000; }
