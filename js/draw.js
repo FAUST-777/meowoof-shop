@@ -160,6 +160,7 @@
     st_mark: { p: { p: '#a070ff' }, m: ['ppp', 'p.p', 'ppp'] },
     st_shield: { p: { p: '#ffb3c7' }, m: ['ppp', 'ppp', 'ppp', '.p.'] },
     st_taunt: { p: { o: '#ff9f43' }, m: ['o.o', 'ooo', '.o.'] },
+    st_decay: { p: { y: '#c9b98a', k: '#6b5f45' }, m: ['yyy', '.k.', 'yyy'] },   // 第 31 輪：衰老（沙漏）
   };
   // 地圖上的店（屋頂顏色：紅＝對手、金＝已收購、紫＝本店）
   [['houseR', '#e85d5d'], ['houseG', '#ffc93c'], ['houseH', '#9b7ede']].forEach(([k, roof]) => {

@@ -233,6 +233,7 @@ window.G = window.G || {};
     shave: { name: '剃骨', color: '#d8c7a0', t: 2, desc: '攻擊 -30%（骨系敲暈眩目標造成）' },
     mark: { name: '標記', color: '#a070ff', t: 3, desc: '下一次受到的傷害 +40%' },
     shield: { name: '護盾', color: '#ffb3c7', desc: '先扣護盾；被打時反彈 25%' },
+    decay: { name: '衰老', color: '#9a8c6a', t: 5, desc: '傷害 -20%、受到傷害 +15%（地牢靈氣卡）' },
     taunt: { name: '嘲諷', color: '#ff9f43', t: 2, desc: '敵人的單體攻擊都打牠' },
   };
   G.BLEED_RATE = 0.35;   // 流血每次＝施加者攻擊 × 0.35
@@ -427,7 +428,37 @@ window.G = window.G || {};
     gold:   { name: '招財貓爪', icon: '$', desc: '每層獎金 +30%', v: 0.3 },
     xp:     { name: '修行肉球', icon: '★', desc: '每層經驗 +50%', v: 0.5 },
   };
-  G.CARD_ORDER = ['heal', 'revive', 'atk', 'dodge', 'cd', 'def', 'hp', 'shield', 'gold', 'xp'];
+  // 第 31 輪：30 張卡全部不同功能。kind：normal 一般（紫）／mech 機制（藍）／aura 靈氣（橘）／power 強力（紅）
+  // 「1 個行動」＝我方標準出手間隔 1.25 秒（G.ABYSS_TICK）；狀態持續「N 個行動」＝中招者自己行動 N 次
+  Object.keys(G.CARD_FX).forEach(k => { G.CARD_FX[k].kind = 'normal'; });
+  Object.assign(G.CARD_FX, {
+    mMark:    { kind: 'mech', tag: '機制 A', name: '暗影印記', icon: '◉', desc: '每 3 個行動，敵人全體掛上「標記」（下一次受到的傷害 +40%）' },
+    mBleed:   { kind: 'mech', tag: '機制 B', name: '血之詛咒', icon: '🩸', desc: '每 3 個行動，敵人全體掛上「流血」（每跳＝我方平均攻擊 35%）' },
+    mBreak:   { kind: 'mech', tag: '機制 C', name: '碎甲震波', icon: '⚒', desc: '每 3 個行動，敵人全體掛上「破甲」（防禦減半）' },
+    mKill:    { kind: 'mech', tag: '機制 D', name: '嗜血狂熱', icon: '☠', desc: '每打倒 1 個敵人：全隊傷害 +3%、防禦 +2%，並回復 5% 最大 HP（該層有效，最多 5 層）' },
+    mGrief:   { kind: 'mech', tag: '機制 E', name: '悲憤之力', icon: '💢', desc: '每有 1 位隊友倒下，全隊暴擊傷害 +250%（最多 4 位＝+1000%；要有強力卡 D 才會暴擊）' },
+    mSac:     { kind: 'mech', tag: '機制 F', name: '獻祭儀式', icon: '⚱', desc: '每層開場 7 個行動後，隨機獻祭 1 位隊友（立刻倒下），全隊獲得「死者最大 HP」的護盾' },
+    mRise:    { kind: 'mech', tag: '機制 G', name: '不死軍團', icon: '⚰', desc: '每層開場復活倒下的隊友（50% HP）；但全隊傷害 +15%、防禦 -15%、受到治療 -25%' },
+    mNoHeal:  { kind: 'mech', tag: '機制 H', name: '鐵壁之軀', icon: '⬢', desc: '全隊無法受到治療；但獲得的護盾變 3 倍' },
+    mLast:    { kind: 'mech', tag: '機制 I', name: '最後倖存者', icon: '♛', desc: '只剩 1 位隊員時：受到傷害 -50%、傷害 +30%、閃避 +10%、防禦 +20%，並立刻獲得 50% 最大 HP 護盾' },
+    mBerserk: { kind: 'mech', tag: '機制 J', name: '背水一戰', icon: '⚡', desc: '每層開場全隊現有 HP -50%；但傷害 +77%' },
+    aRally:   { kind: 'aura', tag: '靈氣 A', name: '集結靈氣', icon: '✦', desc: '每位隊員周圍 5×5 內每有 1 位隊友，傷害 +3%（可疊加）' },
+    aRegen:   { kind: 'aura', tag: '靈氣 B', name: '治癒靈氣', icon: '✿', desc: '每位隊員周圍 5×5：每個行動回復範圍內隊友 5 HP（範圍重疊可疊加）；範圍內敵人防禦 -15%（不疊加）' },
+    aBurn:    { kind: 'aura', tag: '靈氣 C', name: '烈焰靈氣', icon: '🔥', desc: '每位隊員周圍 3×3：每個行動灼燒範圍內敵人，傷害＝自己傷害的 25%（火焰傷害，無視防禦）' },
+    aDecay:   { kind: 'aura', tag: '靈氣 D', name: '衰老靈氣', icon: '⌛', desc: '每位隊員周圍 3×3：每個行動給範圍內敵人掛「衰老」5 個行動——傷害 -20%、受到傷害 +15%' },
+    aWard:    { kind: 'aura', tag: '靈氣 E', name: '淨化靈氣', icon: '❂', desc: '每位隊員周圍 5×5 內的隊友不會被掛上負面狀態（流血、暈眩、破甲、剃骨、標記）' },
+    pDef:     { kind: 'power', tag: '強力 A', name: '鋼鐵意志', icon: '🛡', desc: '全隊防禦 +30%、最大 HP +15%' },
+    pAtk:     { kind: 'power', tag: '強力 B', name: '狂戰之魂', icon: '⚔', desc: '全隊傷害 +30%、最大 HP +15%' },
+    pDodge:   { kind: 'power', tag: '強力 C', name: '幻影步伐', icon: '👣', desc: '全隊閃避 +30%、最大 HP +15%' },
+    pCrit:    { kind: 'power', tag: '強力 D', name: '致命一擊', icon: '✸', desc: '我方可以暴擊：暴擊率 5%、暴擊傷害 2 倍' },
+    pBoom:    { kind: 'power', tag: '強力 E', name: '殉爆之心', icon: '💥', desc: '隊員倒下時爆炸：周圍 5×5 的敵人受到「死者最大 HP」的傷害，範圍內隊友回復 100% HP' },
+  });
+  G.CARD_KIND = { normal: { name: '一般卡', color: '#a070ff' }, mech: { name: '機制卡', color: '#4aa3ff' }, aura: { name: '靈氣卡', color: '#ff9f43' }, power: { name: '強力卡', color: '#ff4d4d' } };
+  G.ABYSS_TICK = 1.25;
+  // 收購順序對應：第 1～10 家一般卡、11～20 家機制卡、21～25 家靈氣卡、26～30 家強力卡（30 張全部不同）
+  G.CARD_ORDER = ['heal', 'revive', 'atk', 'dodge', 'cd', 'def', 'hp', 'shield', 'gold', 'xp',
+    'mMark', 'mBleed', 'mBreak', 'mKill', 'mGrief', 'mSac', 'mRise', 'mNoHeal', 'mLast', 'mBerserk',
+    'aRally', 'aRegen', 'aBurn', 'aDecay', 'aWard', 'pDef', 'pAtk', 'pDodge', 'pCrit', 'pBoom'];
   G.cardOf = rid => { const i = G.RIVALS.findIndex(r => r.id === rid), r = G.RIVALS[i]; return { id: rid, fx: G.CARD_ORDER[i % G.CARD_ORDER.length], shop: r.name, city: r.city }; };
 
   // 第 28 輪：神秘模式（設定裡輸入密碼）

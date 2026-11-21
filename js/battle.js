@@ -16,7 +16,7 @@
 
   // ---------------- 第 30 輪：地牢光環（收購戰鬥、南極深淵共用） ----------------
   // 單位需要：side、hp、maxHp、atk、def、st、talent、aura；同一邊重複的光環只算一次
-  const DEBUFFS = ['bleed', 'stun', 'broken', 'shave', 'mark'];
+  const DEBUFFS = ['bleed', 'stun', 'broken', 'shave', 'mark', 'decay'];
   B.auraSet = units => new Set(units.map(u => u.aura).filter(a => a && G.AURAS[a]));
   // 開場數值：HP／防禦（hp 原本是滿的就跟著變滿，否則只夾上限——深淵帶上一層的血）
   B.auraStats = function (units) {

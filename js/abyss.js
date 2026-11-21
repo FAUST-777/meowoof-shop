@@ -32,6 +32,8 @@
   const bf = k => (A.run && A.run.buffs[k]) || 0;   // 已觸發的效果（同種疊加的次數）
   A.buffList = () => (A.run ? Object.keys(A.run.buffs).filter(k => A.run.buffs[k]).map(k => ({ fx: k, n: A.run.buffs[k] })) : []);
   const cdMul = () => Math.max(0.3, Math.pow(1 - G.CARD_FX.cd.v, bf('cd')));
+  const has = k => bf(k) > 0;
+  const hpCards = () => ['pDef', 'pAtk', 'pDodge'].filter(has).length;   // 強力卡 A／B／C 各 +15% 最大 HP
   // 這層開打前：從剩下的牌抽 3 張讓玩家選 1 張（沒牌就直接開打）
   function beginFloor() {
     const R = A.run;
@@ -68,12 +70,12 @@
   function petUnit(p, cell, carry) {
     const st = B.stats(p.bt);
     let atk = st.atk; if (p.bt.talent === 'loyal') atk = Math.round(atk * 1.15);
-    const maxHp = Math.round(st.maxHp * (1 + G.CARD_FX.hp.v * bf('hp'))), def = Math.round(st.def * (1 + G.CARD_FX.def.v * bf('def')));
+    const maxHp = Math.round(st.maxHp * (1 + G.CARD_FX.hp.v * bf('hp') + 0.15 * hpCards())), def = Math.round(st.def * (1 + G.CARD_FX.def.v * bf('def')));
     const col = Math.floor(cell / 3), row = cell % 3, tx = col === 0 ? 1 : 0, ty = 2 + row * 2;
     return {
       id: uid++, pid: p.id, side: 0, kind: 'pet', aura: p.bt.aura || null, name: p.name, species: p.species, coat: p.coat, role: p.role || 'service', lvl: p.bt.lvl,
       el: p.bt.el, skill: p.bt.skill, talent: p.bt.talent, atk, def, maxHp, hp: carry == null ? maxHp : Math.min(maxHp, carry),
-      size: 1, tx, ty, x: tx, y: ty, spd: PET_SPD, cdMax: PET_CD * cdMul(), cd: (0.4 + cell * 0.12) * cdMul(), st: bf('shield') ? { shield: Math.round(maxHp * G.CARD_FX.shield.v * bf('shield')) } : {}, face: 1, anim: Math.random() * 3, nAct: 0,
+      size: 1, tx, ty, x: tx, y: ty, spd: PET_SPD, cdMax: PET_CD * cdMul(), cd: (0.4 + cell * 0.12) * cdMul(), st: bf('shield') ? { shield: Math.round(maxHp * G.CARD_FX.shield.v * bf('shield') * (has('mNoHeal') ? 3 : 1)) } : {}, face: 1, anim: Math.random() * 3, nAct: 0,
     };
   }
   function monUnit(type, f, tx, ty, boss) {
@@ -87,9 +89,12 @@
   }
   function spawnFloor() {
     const R = A.run, f = R.floor, units = [];
+    const risen = [];
     R.team.forEach(({ pid, cell }) => {
       const p = G.S.pets.find(q => q.id === pid), hp = R.carry[pid];
-      if (p && hp !== 0) units.push(petUnit(p, cell, hp));
+      if (!p) return;
+      if (hp !== 0) units.push(petUnit(p, cell, hp));
+      else if (has('mRise')) { const u = petUnit(p, cell, null); u.hp = Math.max(1, Math.round(u.maxHp * 0.5)); u.risen = true; units.push(u); risen.push(p.name); }   // 機制卡 G：每層開場復活
     });
     const pool = Object.keys(G.MONSTERS).filter(k => G.MONSTERS[k].from <= f), pick = () => pool[Math.floor(Math.random() * pool.length)];
     if (A.isBoss(f)) {
@@ -100,7 +105,11 @@
       spots.forEach(([x, y]) => units.push(monUnit(pick(), f, x, y)));
     }
     B.auraStats(units.filter(u => u.side === 0));   // 第 30 輪：地牢光環（每層重新算，獻祭復活每層 1 次）
+    units.filter(u => u.risen).forEach(u => { u.hp = Math.max(1, Math.round(u.maxHp * 0.5)); });
+    if (has('mBerserk')) units.filter(u => u.side === 0).forEach(u => { u.hp = Math.max(1, Math.round(u.hp * 0.5)); });   // 機制卡 J
     R.kit = B.auraKit(units);
+    R.fl = { tt: 0, n: 0, kills: 0, sac: false, last: false };   // 這一層的計時（行動數）與疊層
+    if (risen.length) R.log.unshift({ side: 2, text: `⚰ 不死軍團：${risen.join('、')} 復活（50% HP）` });
     R.units = units; R.state = 'fight'; R.t = 0; R.fx = []; R.bursts = []; R.gain = 0; R.ups = [];
     R.log.unshift({ side: 2, text: `── 第 ${f} 層${A.isBoss(f) ? `：Boss ${G.BOSSES[A.bossOf(f)].name} 出現！` : ''} ──` });
   }
@@ -113,7 +122,7 @@
     G.S.abyss.runs = (G.S.abyss.runs || 0) + 1;
     const team = G.S.team.slots.map((id, cell) => (id == null ? null : { pid: id, cell })).filter(Boolean);
     const deck = A.deck();
-    A.run = { floor: 1, team, carry: {}, earned: 0, log: [], state: 'fight', units: [], fx: [], bursts: [], buffs: {}, pool: deck.slice(), used: [], choices: null };
+    A.run = { floor: 1, team, carry: {}, earned: 0, log: [], state: 'fight', units: [], fx: [], bursts: [], buffs: {}, pool: deck.slice(), used: [], choices: null, deaths: 0, fl: { tt: 0, n: 0, kills: 0 } };
     beginFloor();
     return 'ok';
   };
@@ -185,6 +194,91 @@
   // ---------------- 出手 ----------------
   const atkOf = u => (u.st.shave ? u.atk * G.SHAVE : u.atk) * (u.side === 0 ? 1 + G.CARD_FX.atk.v * bf('atk') : 1);
   const center = u => [u.x + u.size / 2 - 0.5, u.y + u.size / 2 - 0.5];
+
+  // ---------------- 第 31 輪：卡牌（機制／靈氣／強力）的戰鬥中效果 ----------------
+  // 範圍：5×5＝身體周圍 2 格內、3×3＝1 格內（切比雪夫距離，Boss 2×2 任一格算）
+  function near(a, b, r) { return foot(a).some(([ax, ay]) => foot(b).some(([bx, by]) => Math.max(Math.abs(ax - bx), Math.abs(ay - by)) <= r)); }
+  const pals = (u, r) => alive(0).filter(p => p !== u && near(u, p, r));
+  const lastOne = u => u.side === 0 && has('mLast') && alive(0).length === 1;
+  // 我方造成傷害的倍率
+  function petDmg(u) {
+    let m = 1;
+    if (has('pAtk')) m *= 1.3;
+    if (has('mKill')) m *= 1 + 0.03 * A.run.fl.kills;
+    if (has('mRise')) m *= 1.15;
+    if (has('mBerserk')) m *= 1.77;
+    if (has('aRally')) m *= 1 + 0.03 * pals(u, 2).length;
+    if (lastOne(u)) m *= 1.3;
+    return m;
+  }
+  function petDef(t) {
+    let m = 1;
+    if (has('pDef')) m *= 1.3;
+    if (has('mKill')) m *= 1 + 0.02 * A.run.fl.kills;
+    if (has('mRise')) m *= 0.85;
+    if (lastOne(t)) m *= 1.2;
+    return m;
+  }
+  const warded = t => t.side === 0 && has('aWard') && pals(t, 2).length > 0;   // 靈氣卡 E：不會被掛負面狀態
+  const critMul = () => 2 + (has('mGrief') ? 2.5 * Math.min(4, A.run.deaths) : 0);
+  // 治療我方（機制卡 H 不能補、機制卡 G 少 25%、幽影光環）
+  function healPet(t, amt) {
+    if (t.hp <= 0 || amt <= 0) return 0;
+    if (t.side === 0 && has('mNoHeal')) return 0;
+    if (t.side === 0 && has('mRise')) amt = Math.round(amt * 0.75);
+    const real = A.run.kit.heal(t, Math.min(amt, t.maxHp - t.hp));
+    t.hp += real; return real;
+  }
+  // 給護盾（機制卡 H：我方的護盾 ×3）
+  const shieldAmt = (t, amt) => Math.round(amt * (t.side === 0 && has('mNoHeal') ? 3 : 1));
+  function giveShield(t, amt) { const a = shieldAmt(t, amt); t.st.shield = (t.st.shield || 0) + a; return a; }
+  // 倒下時（只觸發一次）
+  function onDeath(t) {
+    if (t.deadFx) return; t.deadFx = true;
+    const R = A.run;
+    if (t.side === 1) {
+      if (has('mKill') && R.fl.kills < 5) {
+        R.fl.kills++;
+        alive(0).forEach(p => { const h = healPet(p, Math.round(p.maxHp * 0.05)); if (h) fx(p, '+' + h, '#7cf0a0'); });
+        R.log.unshift({ side: 2, text: `☠ 嗜血狂熱 ${R.fl.kills} 層：傷害 +${R.fl.kills * 3}%、防禦 +${R.fl.kills * 2}%` });
+      }
+      return;
+    }
+    if (has('mGrief') && R.deaths < 4) { R.deaths++; R.log.unshift({ side: 2, text: `💢 悲憤之力：暴擊傷害 ×${critMul().toFixed(1)}` }); }
+    if (has('pBoom')) {
+      fx(t, '💥', '#ff9f43', 'bone', '#ff9f43');
+      const hit = [];
+      alive(1).filter(m => near(t, m, 2)).forEach(m => { const h = {}; const d = hurt(m, t.maxHp, h); m.flash = 0.3; fx(m, '-' + d, '#ff9f43', 'bone', '#ff9f43'); hit.push(`${m.name} -${d}`); });
+      alive(0).filter(p => near(t, p, 2)).forEach(p => { const h = healPet(p, p.maxHp); if (h) fx(p, '+' + h, '#7cf0a0', 'heal', '#7cf0a0'); });
+      R.log.unshift({ side: 0, text: `💥 ${t.name} 殉爆${hit.length ? '：' + hit.join('、') : ''}` });
+    }
+  }
+  // 每 1 個行動（1.25 秒）跑一次：靈氣、機制卡的定時效果
+  function onTick() {
+    const R = A.run, F = R.fl, pets = alive(0);
+    F.n++;
+    if (has('aRegen')) pets.forEach(p => { const n = pets.filter(q => q === p || near(q, p, 2)).length, h = healPet(p, 5 * n); if (h) fx(p, '+' + h, '#7cf0a0'); });
+    if (has('aBurn')) pets.forEach(p => alive(1).filter(m => near(p, m, 1)).forEach(m => {
+      const d = Math.max(1, Math.round(atkOf(p) * petDmg(p) * 0.25)); hurt(m, d, {}); m.flash = 0.2; fx(m, '-' + d, '#ff8c3a', 'claw', '#ff8c3a');
+    }));
+    if (has('aDecay')) pets.forEach(p => alive(1).filter(m => near(p, m, 1)).forEach(m => { m.st.decay = G.STATUS.decay.t; }));
+    if (F.n % 3 === 0) {
+      const foes = alive(1), avg = pets.length ? pets.reduce((a, p) => a + atkOf(p), 0) / pets.length : 0;
+      const tags = [];
+      if (has('mMark')) { foes.forEach(m => { m.st.mark = G.STATUS.mark.t; }); tags.push('標記'); }
+      if (has('mBleed')) { foes.forEach(m => addSt(m, 'bleed', Math.round(avg * G.BLEED_RATE))); tags.push('流血'); }
+      if (has('mBreak')) { foes.forEach(m => { m.st.broken = G.STATUS.broken.t; }); tags.push('破甲'); }
+      if (tags.length && foes.length) R.log.unshift({ side: 0, text: `🃏 敵人全體掛上：${tags.join('、')}` });
+    }
+    if (has('mSac') && F.n === 7 && !F.sac && pets.length >= 2) {
+      F.sac = true;
+      const v = pets[Math.floor(Math.random() * pets.length)];
+      v.hp = 0; fx(v, '獻祭', '#ff4f9a', 'heal', '#ff4f9a');
+      R.log.unshift({ side: 2, text: `⚱ 獻祭儀式：${v.name} 倒下，全隊獲得 ${shieldAmt(v, v.maxHp)} 護盾` });
+      onDeath(v);
+      alive(0).forEach(p => { giveShield(p, v.maxHp); fx(p, 'st_shield', '#ffb3c7', 'belly', '#ffb3c7'); });
+    }
+  }
   function fx(t, text, color, kind, burstColor) {
     const [x, y] = center(t), R = A.run;
     R.fx.push({ x, y, text, color, k: 0, big: t.boss });
@@ -198,18 +292,21 @@
       K.onHurt(t, dmg);
       if (t.hp === 0 && K.onKo(t)) { h.revive = true; fx(t, '復活！', '#ffd34d', 'heal', '#ffd34d'); A.run.log.unshift({ side: t.side, text: `✨ 獻祭光環：${t.name} 滿血復活` }); }
     }
+    if (t.hp === 0 && A.run) onDeath(t);
     return dmg;
   }
   const addSt = (t, id, v) => {
+    if (warded(t)) return false;
     if (id === 'bleed') t.st.bleed = { v: Math.max(v, t.st.bleed ? t.st.bleed.v : 0), t: G.STATUS.bleed.t };
     else if (id === 'stun') t.st.stun = 1;
     else t.st[id] = G.STATUS[id].t;
+    return true;
   };
   // 一下攻擊（跟 battle.js 的公式一樣）
   function strike(u, t, pow, stId, chance, parts) {
     if (t.hp <= 0) return;
     t.flash = 0.3;
-    const K = A.run.kit, baseDodge = x => (x.talent === 'agile' ? 0.15 : 0) + (x.side === 0 ? G.CARD_FX.dodge.v * bf('dodge') : 0);
+    const K = A.run.kit, baseDodge = x => (x.talent === 'agile' ? 0.15 : 0) + (x.side === 0 ? G.CARD_FX.dodge.v * bf('dodge') + (has('pDodge') ? 0.3 : 0) + (lastOne(x) ? 0.1 : 0) : 0);
     if (Math.random() < K.dodge(t, baseDodge(t))) { fx(t, 'MISS', '#b9b4c9', 'miss'); parts.push(`${t.name} 閃開`); return; }
     let mul = K.dmgMul(u, t, baseDodge(u), true);
     const combo = G.COMBOS.find(c => c.el === u.el && t.st[c.st]);
@@ -218,7 +315,15 @@
     if (u.talent === 'pack' && t.hp > t.maxHp / 2) mul *= 1.3;
     if (t.st.mark) { mul *= 1.4; delete t.st.mark; }
     if (t.talent === 'tough' || t.talent === 'nine') mul *= 0.85;
-    const def = (t.st.broken ? t.def * 0.5 : t.def) * K.defMul(), h = {};
+    // 第 31 輪：卡牌倍率
+    let defM = K.defMul(), crit = false;
+    if (u.side === 0) mul *= petDmg(u);
+    if (t.side === 0) { defM *= petDef(t); if (lastOne(t)) mul *= 0.5; }
+    if (u.st.decay) mul *= 0.8;
+    if (t.st.decay) mul *= 1.15;
+    if (t.side === 1 && has('aRegen') && alive(0).some(p => near(p, t, 2))) defM *= 0.85;
+    if (u.side === 0 && has('pCrit') && Math.random() < 0.05) { crit = true; mul *= critMul(); }
+    const def = (t.st.broken ? t.def * 0.5 : t.def) * defM, h = {};
     const raw = Math.max(1, Math.round(atkOf(u) * pow * mul * 60 / (60 + def) * rnd()));
     const dmg = hurt(t, raw, h);
     if (h.absorb) { const rf = Math.round(h.absorb * 0.25); if (rf > 0) { hurt(u, rf, {}); fx(u, '-' + rf, '#ffb3c7'); } }
@@ -228,16 +333,17 @@
       if (stId && (!chance || Math.random() < chance)) {
         let v = Math.round(atkOf(u) * G.BLEED_RATE);
         if (stId === 'bleed' && combo && combo.el === 'claw') v *= 2;
-        addSt(t, stId, v); tag += '・' + G.STATUS[stId].name;
+        if (addSt(t, stId, v)) tag += '・' + G.STATUS[stId].name;
       }
-      if (combo && combo.el === 'bone') { delete t.st.stun; addSt(t, 'shave'); tag += '・剃骨'; }
+      if (combo && combo.el === 'bone') { delete t.st.stun; if (addSt(t, 'shave')) tag += '・剃骨'; }
     }
-    fx(t, '-' + dmg, combo ? '#ff4f9a' : '#ffffff', u.el, G.ELEMENTS[u.el].color);
+    if (crit) { tag = '・暴擊' + tag; fx(t, '暴擊', '#ffd34d'); }
+    fx(t, '-' + dmg, crit ? '#ffd34d' : combo ? '#ff4f9a' : '#ffffff', u.el, G.ELEMENTS[u.el].color);
     if (combo) A.run.combo = { text: `組合技・${combo.name}！`, k: 0 };
     parts.push(`${t.name} -${dmg}${h.absorb ? `（盾擋 ${h.absorb}）` : ''}${combo ? `【${combo.name}】` : ''}${tag}${t.hp === 0 ? '・倒下' : ''}`);
   }
   function guard(u, t, amt, taunt, parts) {
-    t.st.shield = (t.st.shield || 0) + amt;
+    amt = giveShield(t, amt);
     if (taunt) t.st.taunt = G.STATUS.taunt.t + 1;
     fx(t, 'st_shield', '#ffb3c7', 'belly', '#ffb3c7');
     parts.push(`${t.name} 護盾 ${amt}${taunt ? '・嘲諷' : ''}`);
@@ -266,9 +372,10 @@
         if (hurtF.length) {
           const list = sk.area === 'heal1' ? [hurtF.sort((a, b) => a.hp / a.maxHp - b.hp / b.maxHp)[0]] : friends;
           list.forEach(t => {
-            const real = A.run.kit.heal(t, Math.min(Math.round(atkOf(u) * sk.pow * rnd()), t.maxHp - t.hp)); t.hp += real;
+            const real = healPet(t, Math.round(atkOf(u) * sk.pow * rnd()));
             let cl = ''; if (sk.area === 'heal1' && t.st.bleed) { delete t.st.bleed; cl = '（止血）'; }
-            fx(t, '+' + real, '#7cf0a0', 'heal', '#7cf0a0'); parts.push(`${t.name} +${real}${cl}`);
+            if (!real && has('mNoHeal')) { fx(t, '無法治療', '#9aa3ad'); parts.push(`${t.name} 無法治療${cl}`); }
+            else { fx(t, '+' + real, '#7cf0a0', 'heal', '#7cf0a0'); parts.push(`${t.name} +${real}${cl}`); }
           });
         } else if (adj.length) { what = '小抓一下'; strike(u, adj[0], 0.6, null, 0, parts); }
         else return false;
@@ -305,7 +412,7 @@
     }
     if (u.st.stun) { delete u.st.stun; fx(u, '暈', '#5ab8ff'); A.run.log.unshift({ side: u.side, text: `${u.name} 暈眩中，跳過` }); }
     else if (!act(u)) return false;
-    ['broken', 'shave', 'mark', 'taunt'].forEach(k => { if (u.st[k] && --u.st[k] <= 0) delete u.st[k]; });
+    ['broken', 'shave', 'mark', 'taunt', 'decay'].forEach(k => { if (u.st[k] && --u.st[k] <= 0) delete u.st[k]; });
     return true;
   }
   function faceTo(u, t) {
@@ -322,6 +429,13 @@
     R.units.forEach(u => { u.anim += dt; if (u.flash > 0) u.flash -= dt; if (u.lunge > 0) u.lunge -= dt; });
     if (R.state !== 'fight') return;
     R.t += dt;
+    R.fl.tt += dt;
+    while (R.fl.tt >= G.ABYSS_TICK && alive(0).length && alive(1).length) { R.fl.tt -= G.ABYSS_TICK; onTick(); }
+    if (has('mLast') && !R.fl.last && alive(0).length === 1 && alive(1).length) {   // 機制卡 I：剩最後一位
+      R.fl.last = true; const p = alive(0)[0], a = giveShield(p, p.maxHp * 0.5);
+      fx(p, 'st_shield', '#ffb3c7', 'belly', '#ffb3c7');
+      R.log.unshift({ side: 2, text: `♛ 最後倖存者：${p.name} 獲得 ${a} 護盾，受到傷害 -50%、傷害 +30%` });
+    }
     const order = R.units.filter(u => u.hp > 0).sort((a, b) => a.cd - b.cd);
     for (const u of order) {
       if (u.hp <= 0) continue;

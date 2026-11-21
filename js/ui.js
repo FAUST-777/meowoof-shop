@@ -585,7 +585,7 @@
         <button class="big2" data-view="map">返回地圖</button></section>`;
   }
   // 第 28 輪：地牢卡牌
-  const cardHtml = (c, attr, cls) => { const f = G.CARD_FX[c.fx]; return `<button class="dcard fx-${c.fx} ${cls || ''}" ${attr}><span class="dci">${f.icon}</span><b>${f.name}</b><small class="dcs">${c.city}之牌</small><small>${f.desc}</small></button>`; };
+  const cardHtml = (c, attr, cls) => { const f = G.CARD_FX[c.fx], kd = G.CARD_KIND[f.kind]; return `<button class="dcard k-${f.kind} ${cls || ''}" ${attr}><span class="dci">${f.icon}</span><b>${f.name}</b><small class="dck">${f.tag || kd.name}</small><small class="dcs">${c.city}之牌</small><small>${f.desc}</small></button>`; };
   function deckCard() {
     const own = G.abyss.cards(), deck = G.abyss.deck(), lock = G.RIVALS.length - own.length;
     const list = own.map(c => cardHtml(c, `data-acard="${c.id}"`, deck.includes(c.id) ? 'on' : '')).join('');
@@ -593,9 +593,11 @@
         <p class="muted">每收購一家店得到一張該店的地牢牌。點卡牌選要帶的（最多 ${G.DECK_MAX} 張）。每層開打前從帶的牌隨機抽 3 張選 1 張，效果一直生效到離開地牢，同種可以疊加。</p>
         ${own.length ? `<div class="dgrid">${list}</div>` : '<p class="warn">還沒有卡牌：先去收購店家！</p>'}
         ${lock ? `<p class="muted">還有 ${lock} 張沒拿到（收購更多店家解鎖）</p>` : ''}
-        <details class="fxall"><summary>全部卡牌功能一覽</summary><ul>${G.CARD_ORDER.map(k => `<li><b>${G.CARD_FX[k].icon} ${G.CARD_FX[k].name}</b>：${G.CARD_FX[k].desc}<small>（${G.RIVALS.filter((r, i) => G.CARD_ORDER[i % G.CARD_ORDER.length] === k).map(r => r.city).join('、')}）</small></li>`).join('')}</ul></details></section>`;
+        <details class="fxall"><summary>全部 ${G.CARD_ORDER.length} 張卡牌功能一覽</summary>
+        <p class="muted">「1 個行動」＝我方標準出手間隔約 1.25 秒；狀態持續 N 個行動＝中招者自己行動 N 次。</p>
+        ${Object.keys(G.CARD_KIND).map(kd => `<h4 class="fxk k-${kd}">${G.CARD_KIND[kd].name}</h4><ul>${G.CARD_ORDER.filter(k => G.CARD_FX[k].kind === kd).map(k => { const r = G.RIVALS[G.CARD_ORDER.indexOf(k)], got = r && G.S.world.shops[r.id] && G.S.world.shops[r.id].owned; return `<li class="${got ? '' : 'lock'}"><b>${G.CARD_FX[k].icon} ${G.CARD_FX[k].tag ? G.CARD_FX[k].tag + '・' : ''}${G.CARD_FX[k].name}</b>：${G.CARD_FX[k].desc}<small>（${r ? r.city : '—'}${got ? '・已取得' : '・未取得'}）</small></li>`; }).join('')}</ul>`).join('')}</details></section>`;
   }
-  const buffsHtml = () => { const b = G.abyss.buffList(); return b.length ? `<div class="effs">${b.map(x => `<span class="eff">${G.CARD_FX[x.fx].icon} ${G.CARD_FX[x.fx].name}${x.n > 1 ? ' ×' + x.n : ''}</span>`).join('')}</div>` : '<p class="muted">還沒有觸發卡牌效果</p>'; };
+  const buffsHtml = () => { const b = G.abyss.buffList(); return b.length ? `<div class="effs">${b.map(x => `<span class="eff k-${G.CARD_FX[x.fx].kind}">${G.CARD_FX[x.fx].icon} ${G.CARD_FX[x.fx].name}${x.n > 1 ? ' ×' + x.n : ''}</span>`).join('')}</div>` : '<p class="muted">還沒有觸發卡牌效果</p>'; };
   const pickHtml = R => R.choices.map(id => cardHtml(G.cardOf(id), `data-apick="${id}"`)).join('');
   function abyssPanel() {
     const R = G.abyss.run; if (!R) return '';
@@ -620,7 +622,7 @@
     const R = G.abyss.run; if (!R) return '';
     const pets = R.units.filter(u => u.side === 0), out = R.team.filter(t => !pets.some(u => u.pid === t.pid));
     return pets.map(u => `<div class="arow ${u.hp <= 0 ? 'down' : ''}"><b>${u.name}</b><div class="fbar"><i style="width:${u.hp / u.maxHp * 100}%;background:${u.hp / u.maxHp > 0.5 ? '#5ad17a' : u.hp / u.maxHp > 0.25 ? '#f2c94c' : '#ff6b6b'}"></i></div><span>${u.hp}/${u.maxHp}</span></div>`).join('')
-      + out.map(t => { const p = G.S.pets.find(q => q.id === t.pid); return p ? `<div class="arow down"><b>${p.name}</b><span>已倒下</span></div>` : ''; }).join('');
+      + out.map(t => { const p = G.S.pets.find(q => q.id === t.pid); if (!p) return ''; const wait = !pets.length && R.carry[t.pid] !== 0; return `<div class="arow ${wait ? '' : 'down'}"><b>${p.name}</b><span>${wait ? '準備進場' : '已倒下'}</span></div>`; }).join('');
   }
   function updAbyss() {
     const R = G.abyss.run; if (!R) return;

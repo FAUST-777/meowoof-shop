@@ -500,3 +500,22 @@ table.fin small { color: var(--muted); margin-left: 2px; }
 .opt.dupe { border-color: #d98a00; }
 .opt small.warn { display: block; color: #c98f00; }
 .auracard .good { margin: 6px 0 0; font-size: 13px; }
+/* 第 31 輪：卡牌分色（一般紫／機制藍／靈氣橘／強力紅） */
+.dcard.k-mech { background: #162a48; border-color: #4aa3ff; }
+.dcard.k-aura { background: #4a2a10; border-color: #ff9f43; }
+.dcard.k-power { background: #4a1418; border-color: #ff4d4d; }
+.dcard small.dck { font-size: 10px; font-weight: bold; color: #a070ff; }
+.dcard.k-mech small.dck { color: #7cc0ff; }
+.dcard.k-aura small.dck { color: #ffb870; }
+.dcard.k-power small.dck { color: #ff8080; }
+.deckcard .dcard.on.k-mech { background: #1f3d6b; }
+.deckcard .dcard.on.k-aura { background: #6b3a12; }
+.deckcard .dcard.on.k-power { background: #6b1a20; }
+.fxall h4.fxk { margin: 10px 0 2px; font-size: 13px; padding-left: 6px; border-left: 4px solid #a070ff; }
+.fxall h4.k-mech { border-left-color: #4aa3ff; }
+.fxall h4.k-aura { border-left-color: #ff9f43; }
+.fxall h4.k-power { border-left-color: #ff4d4d; }
+.fxall li.lock { opacity: .55; }
+.eff.k-mech { background: #1f3d6b; color: #cfe6ff; }
+.eff.k-aura { background: #6b3a12; color: #ffe0c0; }
+.eff.k-power { background: #6b1a20; color: #ffd0d0; }
