@@ -14,6 +14,71 @@
   };
   B.emptySlots = () => Array(CELLS).fill(null);
 
+  // ---------------- 第 30 輪：地牢光環（收購戰鬥、南極深淵共用） ----------------
+  // 單位需要：side、hp、maxHp、atk、def、st、talent、aura；同一邊重複的光環只算一次
+  const DEBUFFS = ['bleed', 'stun', 'broken', 'shave', 'mark', 'decay'];
+  B.auraSet = units => new Set(units.map(u => u.aura).filter(a => a && G.AURAS[a]));
+  // 開場數值：HP／防禦（hp 原本是滿的就跟著變滿，否則只夾上限——深淵帶上一層的血）
+  B.auraStats = function (units) {
+    const set = B.auraSet(units);
+    units.forEach(u => {
+      let hm = 1, dm = 1;
+      if (set.has('hp')) hm *= 1.15;
+      if (set.has('berserk')) hm *= 0.95;
+      if (u.aura === 'martyr') hm *= 0.88;   // 第 33 輪：獻祭光環改版
+      if (set.has('fort')) dm *= 1.25;
+      if (u.aura === 'haste') dm *= 0.9;
+      const full = u.hp >= u.maxHp;
+      u.maxHp = Math.max(1, Math.round(u.maxHp * hm)); u.def = Math.round(u.def * dm);
+      u.hp = full ? u.maxHp : Math.min(u.hp, u.maxHp);
+    });
+  };
+  // 戰鬥中的動態效果。base＝這隻的基礎閃避（天賦、卡牌等，由各引擎提供）
+  B.auraKit = function (all) {
+    const side = [0, 1].map(s => ({ set: B.auraSet(all.filter(u => u.side === s)) , rage: 0 }));
+    const has = (s, a) => side[s].set.has(a);
+    const alive = s => all.filter(u => u.side === s && u.hp > 0).length;
+    // 閃避值（還沒套專注／壁壘）：基礎＋獻祭 +10%＋幽影累積，上限 90%
+    const raw = (t, base) => Math.min(0.9, (base || 0) + (has(t.side, 'martyr') ? 0.1 : 0) + (t.eDodge || 0));
+    const defBoost = (t, base) => {
+      let dm = 1; const s = t.side;
+      if (has(s, 'hex')) dm *= 1 + 0.02 * all.filter(x => x.side === 1 - s && x.hp > 0).reduce((a, x) => a + DEBUFFS.filter(k => x.st[k]).length, 0);
+      if (has(s, 'unity')) dm *= 1 + 0.02 * alive(s);
+      if (has(s, 'bulwark')) dm *= 1 + 0.5 * raw(t, base);   // 壁壘：閃避的一半加到防禦
+      return dm;
+    };
+    const K = {
+      has, raw,
+      any: s => side[s].set.size > 0,
+      rage: s => side[s].rage,
+      // 實際閃避率：專注、壁壘＝不能閃
+      dodge(t, base) { if (has(t.side, 'focus') || has(t.side, 'bulwark')) return 0; return raw(t, base); },
+      dmgMul(u, t, base, skill) {
+        let m = 1; const s = u.side;
+        if (has(s, 'berserk')) m *= 1.15;
+        if (has(s, 'rage')) m *= 1 + 0.02 * side[s].rage;
+        if (has(s, 'focus')) m *= 1 + raw(u, base);          // 專注：自己原本的閃避率轉成傷害
+        if (has(s, 'unity')) m *= 1 + 0.02 * alive(s);
+        if (skill && u.aura === 'fort') m *= 0.9;
+        return m;
+      },
+      defMul: (t, base) => defBoost(t, base),   // 防守方的防禦倍率
+      defFor: (t, base) => defBoost(t, base),
+      shieldMul: (t, base) => (has(t.side, 'bulwark') ? 1 + raw(t, base) : 1),   // 壁壘：獲得的護盾 +閃避%
+      onHurt(t, dmg) { if (dmg > 0 && t.aura === 'rage' && has(t.side, 'rage')) side[t.side].rage = Math.min(5, side[t.side].rage + 1); },
+      // 療癒：幽影光環＝不回血，閃避 +1%（最多 50%）
+      heal(t, amt) { if (!has(t.side, 'ghost')) return amt; t.eDodge = Math.min(0.5, (t.eDodge || 0) + 0.01); return 0; },
+      cdMul(u) {
+        let c = 0;
+        if (has(u.side, 'haste')) c += 0.2;
+        if (has(u.side, 'martyr')) c += 0.15;
+        if (has(u.side, 'unity')) c += 0.03 * alive(u.side);
+        return Math.max(0.3, 1 - c);
+      },
+    };
+    return K;
+  };
+
   // 對手隊伍（固定種子，每次都一樣）
   B.rivalTeam = function (r) {
     const rand = G.rng(G.hashStr(r.seed || r.id) + 199);   // 第 18 輪：可以指定 seed 挑隊伍強度
@@ -53,9 +118,15 @@
       const st = B.stats(m.bt);
       return {
         side, cell, col: Math.floor(cell / 3), row: cell % 3, id: m.id, name: m.name, species: m.species, coat: m.coat, role: m.role || 'service',
-        el: m.bt.el, skill: m.bt.skill, talent: m.bt.talent, lvl: m.bt.lvl, atk: st.atk, def: st.def, maxHp: st.maxHp, hp: st.maxHp, st: {},
+        el: m.bt.el, skill: m.bt.skill, talent: m.bt.talent, lvl: m.bt.lvl, atk: st.atk, def: st.def, maxHp: st.maxHp, hp: st.maxHp, st: {}, aura: m.bt.aura || null,
       };
     }).filter(Boolean);
+    B.auraStats(units);   // 第 30 輪：地牢光環
+    // 第 33 輪：壁壘光環——開場 20% 最大 HP 護盾（乘上閃避值）
+    if (B.auraSet(units).has('bulwark')) {
+      const mart = B.auraSet(units).has('martyr') ? 0.1 : 0;
+      units.forEach(u => { u.st.shield = (u.st.shield || 0) + Math.round(u.maxHp * 0.2 * (1 + Math.min(0.9, (u.talent === 'agile' ? 0.15 : 0) + mart))); });
+    }
     // 第 13 輪：忠犬固定攻擊 +15%
     units.forEach(u => { if (u.talent === 'loyal') u.atk = Math.round(u.atk * 1.15); });
     return units;
@@ -99,7 +170,8 @@
 
   // ---- 模擬整場（先算完，畫面再慢慢播）----
   function simulate(A, Bs, rand) {
-    const sides = [A, Bs], events = [];
+    const sides = [A, Bs], events = [], kit = B.auraKit(A.concat(Bs));
+    const dodgeOf = t => Math.max(0, kit.dodge(t, t.talent === 'agile' ? 0.15 : 0) - ((t.rv && t.rv.dodgeCut) || 0));
     const alive = s => sides[s].filter(u => u.hp > 0);
     const rnd = () => 0.9 + rand() * 0.2;
     const snap = u => ({ side: u.side, cell: u.cell, hp: u.hp, st: JSON.parse(JSON.stringify(u.st)) });
@@ -117,6 +189,7 @@
     function hurt(t, dmg, h) {
       if (t.st.shield) { const a = Math.min(t.st.shield, dmg); t.st.shield -= a; dmg -= a; h.absorb = a; if (!t.st.shield) delete t.st.shield; }
       t.hp = Math.max(0, t.hp - dmg);
+      kit.onHurt(t, dmg);
       return dmg;
     }
 
@@ -128,7 +201,7 @@
         const hurtF = friends.filter(f => f.hp < f.maxHp || f.st.bleed);
         const targets = sk.area === 'heal1' ? (hurtF.length ? [hurtF.sort((a, b) => a.hp / a.maxHp - b.hp / b.maxHp)[0]] : [u]) : friends;
         targets.forEach(t => {
-          const amt = Math.round(atkOf(u) * sk.pow * rnd()), real = Math.min(amt, t.maxHp - t.hp);
+          const amt = Math.round(atkOf(u) * sk.pow * rnd() * (1 - ((t.rv && t.rv.healCut) || 0))), real = kit.heal(t, Math.min(amt, t.maxHp - t.hp));
           t.hp += real; const h = { side: t.side, cell: t.cell, heal: real };
           if (sk.area === 'heal1' && t.st.bleed) { delete t.st.bleed; h.cleanse = true; }
           ev.hits.push(h); touched.add(t);
@@ -136,7 +209,7 @@
       } else if (sk.area === 'guardSelf' || sk.area === 'guardAlly') {
         ev.guard = true;
         const t = sk.area === 'guardSelf' ? u : friends.slice().sort((a, b) => a.hp / a.maxHp - b.hp / b.maxHp)[0];
-        const amt = Math.round(u.maxHp * sk.pow);
+        const amt = Math.round(u.maxHp * sk.pow * kit.shieldMul(t, t.talent === 'agile' ? 0.15 : 0));
         t.st.shield = (t.st.shield || 0) + amt;
         if (sk.area === 'guardSelf') t.st.taunt = G.STATUS.taunt.t + 1;   // +1：自己這回合結束會先扣一次
         ev.hits.push({ side: t.side, cell: t.cell, shield: amt }); touched.add(t);
@@ -153,19 +226,28 @@
           if (t.hp <= 0) return;
           touched.add(t);
           const h = { side: t.side, cell: t.cell };
-          if (t.talent === 'agile' && rand() < 0.15) { h.dodge = true; ev.hits.push(h); return; }
-          let mul = 1;
+          if (rand() < dodgeOf(t)) { h.dodge = true; ev.hits.push(h); return; }
+          let mul = kit.dmgMul(u, t, u.talent === 'agile' ? 0.15 : 0, true);
+          if (u.rv && u.rv.dmgCut) mul *= 1 - u.rv.dmgCut;   // 第 32 輪：黃仁燻代言
           const combo = G.COMBOS.find(c => c.el === u.el && t.st[c.st]);
           if (combo) { mul *= combo.mul; h.combo = combo.name; }
           if (u.talent === 'hunter' && t.hp < t.maxHp / 2) mul *= 1.35;
           if (u.talent === 'pack' && t.hp > t.maxHp / 2) mul *= 1.3;
           if (t.st.mark) { mul *= 1.4; delete t.st.mark; }
           if (t.talent === 'tough' || t.talent === 'nine') mul *= 0.85;
-          const def = t.st.broken ? t.def * 0.5 : t.def;
+          const def = (t.st.broken ? t.def * 0.5 : t.def) * kit.defMul(t, t.talent === 'agile' ? 0.15 : 0);
           const raw = Math.max(1, Math.round(atkOf(u) * sk.pow * mul * 60 / (60 + def) * rnd()));
           h.dmg = hurt(t, raw, h);
           // 肉肚護盾反彈
-          if (h.absorb) { const rf = Math.round(h.absorb * 0.25); if (rf > 0) { hurt(u, rf, {}); h.reflect = rf; } }
+          if (h.absorb) {
+            let rf = Math.round(h.absorb * 0.25);
+            // 第 32 輪：我方吃到的反彈可以閃避、也吃防禦（敵方照舊直接扣）
+            if (rf > 0 && u.side === 0) {
+              if (rand() < dodgeOf(u)) { rf = 0; h.reflectMiss = true; }
+              else rf = Math.max(1, Math.round(rf * 60 / (60 + (u.st.broken ? u.def * 0.5 : u.def) * kit.defFor(u, u.talent === 'agile' ? 0.15 : 0))));
+            }
+            if (rf > 0) { hurt(u, rf, {}); h.reflect = rf; }
+          }
           h.ko = t.hp === 0;
           if (!h.ko) {
             // 附加狀態
@@ -192,7 +274,12 @@
         if (u.hp <= 0) return;
       }
       if (u.st.stun) { delete u.st.stun; events.push({ kind: 'skip', side: u.side, cell: u.cell, name: u.name, hits: [], after: [snap(u)] }); }
-      else act(u);
+      else {
+        act(u);
+        // 第 30 輪：回合制沒有冷卻——技能冷卻 -x% 換算成「再出手一次」的機率
+        const extra = 1 / kit.cdMul(u) - 1;
+        if (extra > 0 && u.hp > 0 && alive(1 - u.side).length && rand() < Math.min(1, extra)) act(u);
+      }
       ['broken', 'shave', 'mark', 'taunt'].forEach(k => { if (u.st[k] && --u.st[k] <= 0) delete u.st[k]; });
     }
     const order = s => sides[s].slice().sort((a, b) => a.cell - b.cell);
@@ -225,32 +312,36 @@
     const S = G.S, r = rival(rid), w = S.world.shops[rid];
     if (!r) return 'owned';
     if (!B.ourMembers().some(Boolean)) return 'team';
-    if (w.owned) return 'ok';                 // 第 13 輪：已收購＝重複切磋，不用賭注
-    if (S.money < G.stake(r)) return 'money';
-    return 'ok';
+    return 'ok';                              // 第 29 輪：不用賭注，打贏一場就收購
   };
   B.fight = function (rid) {
     const ok = B.canFight(rid);
     if (ok !== 'ok') return { err: ok };
-    const S = G.S, r = rival(rid), w = S.world.shops[rid], spar = !!w.owned, stake = spar ? 0 : G.stake(r);
+    const S = G.S, r = rival(rid), w = S.world.shops[rid], spar = !!w.owned, stake = 0;
     const t = B.rivalTeam(r);
     const ours = build(0, B.ourMembers()), theirs = build(1, t.slots);
+    const rfx = spar ? {} : G.sim.rivalFx();   // 第 32 輪：行銷投放——全部未收購店家的戰鬥貓狗變弱
+    theirs.forEach(u => {
+      if (rfx.hpCut) u.maxHp = u.hp = Math.max(1, Math.round(u.maxHp * (1 - rfx.hpCut)));
+      if (rfx.startHp) u.hp = Math.max(1, Math.round(u.maxHp * rfx.startHp));
+      if (rfx.defCut) u.def = Math.round(u.def * (1 - rfx.defCut));
+      u.rv = rfx;
+    });
     const start = { ours: ours.map(u => Object.assign({}, u, { st: {} })), theirs: theirs.map(u => Object.assign({}, u, { st: {} })) };
     const res = simulate(ours, theirs, Math.random);
     const win = res.winner === 0;
     let gain;
     if (spar) { gain = win ? G.sparReward(r) : 0; if (win) w.wins++; else w.losses++; }
-    else if (win) { gain = Math.min(stake, w.cash); w.cash -= gain; w.wins++; }
-    else { gain = -stake; w.cash += stake; w.losses++; }
+    else { gain = 0; if (win) w.wins++; else w.losses++; }
     if (gain) G.sim.spendBattle(gain);
-    const acquired = !spar && win && w.cash <= 0;
+    const acquired = !spar && win;
     if (acquired) { w.cash = 0; w.owned = true; }
     const xp = Math.round(win ? 40 + r.lvl * 18 : 12 + r.lvl * 5), ups = [];
     B.ourMembers().filter(Boolean).forEach(p => {
       const b = p.bt; b.exp += xp;
       while (b.lvl < G.MAX_LV && b.exp >= G.expNeed(b.lvl)) { b.exp -= G.expNeed(b.lvl); b.lvl++; if (!ups.includes(p.name)) ups.push(p.name); }
     });
-    return { rival: r, start, events: res.events, win, gain, acquired, xp, ups, stake, spar };
+    return { rival: r, start, events: res.events, win, gain, acquired, xp, ups, stake, spar, rfx };
   };
 
   // 自動配置：挑最強 5 隻再排位置
