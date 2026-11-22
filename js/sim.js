@@ -165,7 +165,7 @@
   function rollCandidates() {
     const sp = G.FACTIONS[S.faction].species;
     const lvl = S.world ? 1 + Math.floor(sim.ownedCount() * 0.6) : 1; // 收購越多，應徵者等級越高
-    S.cand = [];
+    S.cand = (S.cand || []).filter(c => c.free);   // 第 28 輪：神秘模式員工換一批也會留著
     for (let i = 0; i < 4; i++) S.cand.push(G.makePet(pick(sp), { lvl }));
   }
 
@@ -490,11 +490,21 @@
     Object.keys(S.ads).forEach(id => { const a = G.ADS[id]; if (!a) return; o.n++; o.traffic += a.traffic || 0; o.spend += a.spend || 0; o.patience += a.patience || 0; });
     return o;
   };
-  // 這家對手每天被行銷打掉幾 %
-  sim.rivalHitPct = function (rid) {
-    let pct = 0;
-    Object.keys(S.ads).forEach(id => { const a = G.ADS[id], cur = S.ads[id]; if (!a || !a.rival) return; if (a.rival === 'all' || cur.target === rid) pct += a.rivalPct; });
-    return Math.min(0.5, pct);
+  // 第 32 輪：行銷投放中的廣告，對「全部未收購店家」收購戰鬥貓狗的效果（同種相加）
+  sim.rivalFx = function () {
+    const o = {};
+    Object.keys(S.ads || {}).forEach(id => { const a = G.ADS[id]; if (!a || !a.rv) return; Object.keys(a.rv).forEach(k => { o[k] = k === 'startHp' ? Math.min(o[k] || 1, a.rv[k]) : (o[k] || 0) + a.rv[k]; }); });
+    return o;
+  };
+  sim.rivalFxList = function (fx) {
+    fx = fx || sim.rivalFx(); const p = v => Math.round(v * 100) + '%', out = [];
+    if (fx.hpCut) out.push(`最大 HP -${p(fx.hpCut)}`);
+    if (fx.startHp) out.push(`開場 HP 剩 ${p(fx.startHp)}`);
+    if (fx.dmgCut) out.push(`傷害 -${p(fx.dmgCut)}`);
+    if (fx.defCut) out.push(`防禦 -${p(fx.defCut)}`);
+    if (fx.dodgeCut) out.push(`閃避 -${p(fx.dodgeCut)}`);
+    if (fx.healCut) out.push(`受到治療 -${p(fx.healCut)}`);
+    return out;
   };
   sim.buyAd = function (id, target, days) {
     const a = G.ADS[id];
@@ -513,17 +523,10 @@
     if (a.risk && Math.random() < a.risk) { S.rep = clamp(S.rep - a.riskRep, 0.5, 5); return 'caught'; }
     return 'ok';
   };
-  // 打烊：扣對手存款（最少留 $1，還是要打贏一場才收購）、廣告天數 -1
+  // 打烊：廣告天數 -1（第 29 輪：收購改成打贏一場就收購，行銷不再扣對手存款）
   function adsEndDay() {
-    let hit = 0;
-    G.RIVALS.forEach(r => {
-      const w = S.world.shops[r.id]; if (w.owned) return;
-      const pct = sim.rivalHitPct(r.id); if (!pct) return;
-      const d = Math.min(w.cash - 1, Math.round(w.cash * pct));
-      if (d > 0) { w.cash -= d; hit += d; }
-    });
     Object.keys(S.ads).forEach(id => { if (--S.ads[id].left <= 0) delete S.ads[id]; });
-    return hit;
+    return 0;
   }
 
   // 第 17 輪：店面裝潢（建構模式中才能改；第 19 輪：每次換收 $5／$10）
@@ -694,6 +697,15 @@
     const w = 10 + sum * 3 + (trait && trait !== 'lazy' ? 8 : 0);
     return trait === 'lazy' ? Math.round(w * 0.7) : w;
   };
+  // 第 30 輪：地牢光環（拿掉不用錢）
+  sim.changeAura = function (id, a) {
+    const p = petById(id); if (!p) return 'none';
+    a = a && G.AURAS[a] ? a : null;
+    if ((p.bt.aura || null) === a) return 'same';
+    if (a && !modPay(G.MOD.aura(p.bt.lvl))) return 'money';
+    if (a) p.bt.aura = a; else delete p.bt.aura;
+    return 'ok';
+  };
   sim.changeTrait = function (id, t) {
     const p = petById(id); if (!p) return 'none';
     t = t || null;
@@ -712,6 +724,19 @@
   };
 
   sim.setRole = function (id, role) { const p = petById(id); if (p) p.role = role; };
+  // 第 28 輪：神秘模式——密碼正確：現金 +100 萬、招募區多 5 位能力值全滿、招募費 0 的員工
+  sim.secret = function (code) {
+    if (String(code).trim() !== G.SECRET.code) return 'code';
+    S.money += G.SECRET.money;
+    const lvl = 1 + Math.floor(sim.ownedCount() * 0.6);
+    const vip = G.SECRET.pets.map(([name, species]) => {
+      const p = G.makePet(species, { lo: 5, hi: 5, traitChance: 0, lvl });
+      p.name = name; p.free = true;
+      return p;
+    });
+    S.cand = vip.concat(S.cand || []);
+    return 'ok';
+  };
   sim.reroll = function () {
     if (S.freeRolls > 0) { S.freeRolls--; rollCandidates(); return 'ok'; }
     if (S.money < G.REROLL_COST) return 'money';
