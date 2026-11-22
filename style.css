@@ -544,3 +544,9 @@ body { background: var(--main); }
 .rrow.abyss { grid-column: 1 / -1; padding: 7px 10px; font-size: 14px; box-shadow: 0 0 10px rgba(160, 112, 255, .6), 1px 1px 0 var(--line); }
 .views button.blink, .rrow.abyss.blink { animation: abyssBlink 1s ease-in-out infinite; }
 @keyframes abyssBlink { 0%, 100% { box-shadow: 0 0 0 0 rgba(160, 112, 255, 0); } 50% { background: #a070ff; color: #fff; box-shadow: 0 0 12px 3px rgba(190, 140, 255, .9); } }
+
+
+/* 貓狗1：語言下拉選單 */
+.langpick{display:inline-flex;align-items:center;gap:4px;height:32px;padding:0 6px;border:2px solid #3a3155;border-radius:7px;background:#fff;color:#241d36;box-shadow:0 2px 0 #3a3155;font-size:14px}
+.langpick select{max-width:104px;border:0;background:transparent;color:inherit;font:700 13px/1 system-ui,-apple-system,"Noto Sans TC","Noto Sans JP","Noto Sans KR",sans-serif;outline:0;cursor:pointer}
+@media(max-width:760px){.langpick{height:29px;padding:0 4px}.langpick span{display:none}.langpick select{max-width:76px;font-size:11px}}
