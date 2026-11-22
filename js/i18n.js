@@ -3,6 +3,50 @@
   'use strict';
   const STORE = 'meowoof_lang';
   const maps = {
+    'zh-Hans': {
+      '喵汪星人吸貓擼狗店':'喵汪星人撸猫撸狗店','店面':'店面','收購戰鬥':'收购战斗','行銷投放':'营销投放','貓狗改造':'猫狗改造',
+      '店況':'店况','建造':'建造','員工':'员工','招募':'招募','財報':'财报','設定':'设置','經營數據':'经营数据',
+      '第':'第','天':'天','暫停（空白鍵）':'暂停（空格键）','縮小':'缩小','放大':'放大','看全部':'查看全部',
+      '金流':'现金流','現金':'现金','今日營收':'今日营收','今日戰鬥':'今日战斗','今日支出':'今日支出','預估淨利':'预计净利',
+      '成本':'成本','每日薪水':'每日薪水','家具資產':'家具资产','累計支出':'累计支出','營運':'运营','日均賺':'日均赚','昨日淨利':'昨日净利','平均客單':'平均客单','分店日收':'分店日收',
+      '評價':'评价','店內客人':'店内客人','等待／排隊':'等待／排队','今日服務':'今日服务','廣告':'广告',
+      '怎麼玩':'怎么玩','店長提醒':'店长提醒','一切順利！':'一切顺利！','新店試營運':'新店试营业',
+      '建構模式':'建造模式','進入建構模式':'进入建造模式','結束建構，開門營業':'结束建造，开门营业','擺家具':'摆放家具','取消':'取消','拆除（退一半錢）':'拆除（退一半钱）',
+      '店面裝潢':'店面装修','恢復預設':'恢复默认','基本':'基本','北歐':'北欧','蒸氣':'蒸汽','科技':'科技','古典':'古典',
+      '招募新夥伴':'招募新伙伴','換一批':'换一批','免費':'免费','聘用':'聘用','解僱':'解雇','服務':'服务','結帳':'结账',
+      '摸摸力':'撸宠力','體力':'体力','恢復':'恢复','無特技':'无特技','薪水':'薪水','疲勞':'疲劳',
+      '音樂':'音乐','背景音樂':'背景音乐','音量':'音量','支持作者':'支持作者','PayPal 斗內作者':'PayPal 赞助作者','作者聯絡信箱':'作者联系邮箱',
+      '存檔':'存档','下載存檔檔案':'下载存档文件','複製存檔代碼':'复制存档代码','匯入（換裝置）':'导入（更换设备）',
+      '選擇存檔檔案':'选择存档文件','讀取代碼':'读取代码','確定匯入':'确定导入','神秘模式':'神秘模式','啟動':'启动',
+      '重置遊戲':'重置游戏','重置遊戲紀錄':'重置游戏记录','關閉':'关闭','確定':'确定','返回':'返回','繼續':'继续',
+      '選擇你的陣營':'选择你的阵营','店主名字':'店主名字','開張！':'开张！','喵星聯邦':'喵星联邦','汪星帝國':'汪星帝国','毛球同盟':'毛球同盟',
+      '世界地圖':'世界地图','挑戰':'挑战','已收購':'已收购','南極深淵':'南极深渊','開始挑戰':'开始挑战','戰鬥':'战斗','勝利':'胜利','失敗':'失败','退出':'退出',
+      '我方':'我方','敵方':'敌方','回合':'回合','技能':'技能','天賦':'天赋','等級':'等级','攻':'攻','防':'防',
+      '行銷':'营销','投放廣告':'投放广告','貓狗改造所':'猫狗改造所','改名':'改名','訓練':'训练','換裝':'换装',
+      '語言':'语言','請選擇語言':'请选择语言','載入中…':'加载中…','已儲存':'已保存','錢不夠':'钱不够'
+    },
+    en: {
+      '喵汪星人吸貓擼狗店':'MeowWoof Petting Shop','店面':'Shop','收購戰鬥':'Takeover Battle','行銷投放':'Marketing','貓狗改造':'Pet Training',
+      '店況':'Overview','建造':'Build','員工':'Staff','招募':'Hire','財報':'Finances','設定':'Settings','經營數據':'Business Data',
+      '第':'Day','天':'','暫停（空白鍵）':'Pause (Space)','縮小':'Zoom out','放大':'Zoom in','看全部':'Fit all',
+      '金流':'Cash Flow','現金':'Cash','今日營收':'Revenue Today','今日戰鬥':'Battle Today','今日支出':'Spending Today','預估淨利':'Estimated Net',
+      '成本':'Costs','每日薪水':'Daily Wages','家具資產':'Furniture Assets','累計支出':'Total Spending','營運':'Operations','日均賺':'Daily Average','昨日淨利':'Yesterday Net','平均客單':'Average Ticket','分店日收':'Branch Income',
+      '評價':'Rating','店內客人':'Customers','等待／排隊':'Waiting / Queue','今日服務':'Served Today','廣告':'Ads',
+      '怎麼玩':'How to Play','店長提醒':'Manager Notes','一切順利！':'Everything is running smoothly!','新店試營運':'Trial Opening',
+      '建構模式':'Build Mode','進入建構模式':'Enter Build Mode','結束建構，開門營業':'Finish Building and Open','擺家具':'Place Furniture','取消':'Cancel','拆除（退一半錢）':'Remove (50% refund)',
+      '店面裝潢':'Shop Interior','恢復預設':'Restore Defaults','基本':'Basic','北歐':'Nordic','蒸氣':'Steampunk','科技':'Futuristic','古典':'Classic',
+      '招募新夥伴':'Recruit New Staff','換一批':'Reroll','免費':'Free','聘用':'Hire','解僱':'Dismiss','服務':'Service','結帳':'Cashier',
+      '摸摸力':'Petting','體力':'Stamina','恢復':'Recovery','無特技':'No Trait','薪水':'Wage','疲勞':'Fatigue',
+      '音樂':'Music','背景音樂':'Background Music','音量':'Volume','支持作者':'Support the Creator','PayPal 斗內作者':'Support via PayPal','作者聯絡信箱':'Creator Contact Email',
+      '存檔':'Save Data','下載存檔檔案':'Download Save File','複製存檔代碼':'Copy Save Code','匯入（換裝置）':'Import (New Device)',
+      '選擇存檔檔案':'Choose Save File','讀取代碼':'Read Code','確定匯入':'Confirm Import','神秘模式':'Secret Mode','啟動':'Activate',
+      '重置遊戲':'Reset Game','重置遊戲紀錄':'Reset Game Data','關閉':'Close','確定':'Confirm','返回':'Back','繼續':'Continue',
+      '選擇你的陣營':'Choose Your Faction','店主名字':'Owner Name','開張！':'Open Shop!','喵星聯邦':'Meow Federation','汪星帝國':'Woof Empire','毛球同盟':'Fluff Alliance',
+      '世界地圖':'World Map','挑戰':'Challenge','已收購':'Acquired','南極深淵':'Antarctic Abyss','開始挑戰':'Start Challenge','戰鬥':'Battle','勝利':'Victory','失敗':'Defeat','退出':'Exit',
+      '我方':'Allies','敵方':'Enemies','回合':'Turn','技能':'Skill','天賦':'Talent','等級':'Level','攻':'ATK','防':'DEF',
+      '行銷':'Marketing','投放廣告':'Run Ad','貓狗改造所':'Pet Lab','改名':'Rename','訓練':'Train','換裝':'Outfit',
+      '語言':'Language','請選擇語言':'Choose Language','載入中…':'Loading…','已儲存':'Saved','錢不夠':'Not enough money'
+    },
     ja: {
       '喵汪星人吸貓擼狗店':'ニャンワン星人ふれあいショップ','店面':'店舗','收購戰鬥':'買収バトル','行銷投放':'マーケティング','貓狗改造':'ペット育成',
       '店況':'店舗情報','建造':'建築','員工':'スタッフ','招募':'採用','財報':'収支報告','設定':'設定','經營數據':'経営データ',
@@ -49,7 +93,7 @@
     }
   };
   let lang = localStorage.getItem(STORE) || 'zh-Hant';
-  if (!['zh-Hant','ja','ko'].includes(lang)) lang = 'zh-Hant';
+  if (!['zh-Hant','zh-Hans','ja','en','ko'].includes(lang)) lang = 'zh-Hant';
   const originals = new WeakMap();
   const rx = {
     ja: [[/第 (\d+) 天/g,'$1日目'],[/員工 (\d+) 隻/g,'スタッフ $1匹'],[/客人/g,'お客'],[/收購/g,'買収'],[/等待/g,'待機'],[/排隊/g,'行列']],
