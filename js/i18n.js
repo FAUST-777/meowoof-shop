@@ -77,7 +77,7 @@
     root.querySelectorAll && root.querySelectorAll('[title],[placeholder],[aria-label]').forEach(el=>{
       ['title','placeholder','aria-label'].forEach(a=>{
         if(!el.hasAttribute(a)) return;
-        const key='i18n'+a;
+        const key={title:'i18nTitle',placeholder:'i18nPlaceholder','aria-label':'i18nAriaLabel'}[a];
         if(!el.dataset[key]) el.dataset[key]=el.getAttribute(a);
         el.setAttribute(a,translateText(el.dataset[key],lang));
       });
