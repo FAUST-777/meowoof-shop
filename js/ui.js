@@ -103,8 +103,6 @@
         <a class="donate" href="${G.DONATE_URL}" target="_blank" rel="noopener noreferrer">PayPal 斗內作者</a>${G.OTHER_GAMES}` : ''}
       <h3>存檔</h3><p class="muted">存檔放在這台裝置的瀏覽器裡。要換手機或電腦玩，先在這裡匯出，再到另一台匯入。</p>
       ${saveBox()}
-      <h3>神秘模式</h3><p class="muted">知道密碼的人才進得去。</p>
-      <div class="brow secretrow"><input id="secretCode" type="password" inputmode="numeric" autocomplete="off" placeholder="輸入密碼"><button class="primary" data-secret>啟動</button></div>
       <h3>重置遊戲</h3><p class="muted">清掉這台裝置的遊戲紀錄，從選陣營重新開始（無法復原，要留的話先匯出存檔）。</p>
       <div class="brow"><button class="danger" data-hardreset>重置遊戲紀錄</button></div>`);
   }
