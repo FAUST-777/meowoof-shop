@@ -144,6 +144,7 @@ window.G = window.G || {};
     { b: '#f0a050', p: '#f9dcb0' }, { b: '#f4f1ea', p: '#ffffff', p2: '#f0a050' }, { b: '#34343c' },
     { b: '#9aa3ad', p: '#e4e7ea' }, { b: '#f3dfb8' }, { b: '#2f2f36', p: '#f4f1ea' }, { b: '#c7a27c', p: '#efe2cf', p2: '#5b4636' },
     { b: '#f4f1ea', cid: 'white', pat: 'solid', st: 'persian' }, { b: '#f3dfb8', cid: 'cream', pat: 'solid', st: 'siamese' },
+    { b: '#f4f1ea', vn: '#f0a050', cid: 'orange', pat: 'mous' },
   ];
   G.DOG_COATS = [
     { b: '#e39a4f', p: '#fbefdc' }, { b: '#8a5a3a', p: '#d9b48a' }, { b: '#f4f1ea' }, { b: '#2f2f36', p: '#c8874a' },
@@ -165,7 +166,7 @@ window.G = window.G || {};
       role: o.role || (stats.cash > stats.pet ? 'cashier' : 'service'),
     };
   };
-  G.hireCost = p => p.wage * 3;
+  G.hireCost = p => (p.free ? 0 : p.wage * 3);   // 第 28 輪：神秘模式員工招募費 0
 
   // ---- 客人外觀 ----
   const SKINS = ['#f6d7b8', '#eec39a', '#d9a47a', '#b97d55', '#8d5a3b'];
@@ -232,6 +233,7 @@ window.G = window.G || {};
     shave: { name: '剃骨', color: '#d8c7a0', t: 2, desc: '攻擊 -30%（骨系敲暈眩目標造成）' },
     mark: { name: '標記', color: '#a070ff', t: 3, desc: '下一次受到的傷害 +40%' },
     shield: { name: '護盾', color: '#ffb3c7', desc: '先扣護盾；被打時反彈 25%' },
+    decay: { name: '衰老', color: '#9a8c6a', t: 5, desc: '傷害 -20%、受到傷害 +15%（地牢靈氣卡）' },
     taunt: { name: '嘲諷', color: '#ff9f43', t: 2, desc: '敵人的單體攻擊都打牠' },
   };
   G.BLEED_RATE = 0.35;   // 流血每次＝施加者攻擊 × 0.35
@@ -385,6 +387,85 @@ window.G = window.G || {};
   G.branchIncome = r => Math.round(r.cash * 0.1);              // 收購後每天分店收入（存款降了，比例調高，日收跟以前差不多）
   G.SPAR_PCT = 0.1;                                            // 第 13 輪：已收購分店「重複切磋」打贏＝該店日收的 10%
   G.sparReward = r => Math.max(1, Math.round(G.branchIncome(r) * G.SPAR_PCT));
+
+  // ================= 第 27 輪：南極深淵（地牢即時戰）=================
+  // 地圖上南極大陸的城堡；我方 5 隻 vs 怪物 5 隻，在 11×9 的斜向格子自由走動，只能打十字方向相鄰的格子。
+  // 怪物：el＝屬性（決定特效與組合技）、spd 每秒走幾格、cd 幾秒出手一次、pow 攻擊倍率、st/chance 附加狀態、hits 連擊、
+  //      all＝打身邊十字所有敵人、guard＝每 3 次出手給自己護盾（最大 HP 比例）＋嘲諷、drain＝打到吸血比例、from＝第幾層起出現
+  G.ABYSS = { pos: { lon: -28, lat: -76 }, name: '南極深淵', castle: '冰封古堡' };
+  G.MONSTERS = {
+    slime: { name: '史萊姆', el: 'roll', hp: 100, atk: 14, def: 7, spd: 1.6, cd: 1.3, pow: 1.0, st: 'stun', chance: 0.2, from: 1 },
+    pot: { name: '花盆怪', el: 'claw', hp: 112, atk: 15, def: 9, spd: 1.0, cd: 1.35, pow: 0.7, hits: 2, st: 'bleed', from: 1 },
+    spider: { name: '蜘蛛怪', el: 'fang', hp: 86, atk: 18, def: 5, spd: 2.4, cd: 1.0, pow: 1.15, st: 'bleed', chance: 0.35, from: 2 },
+    bat: { name: '蝙蝠怪', el: 'shadow', hp: 72, atk: 18, def: 4, spd: 2.8, cd: 1.0, pow: 1.0, st: 'mark', from: 3 },
+    turtle: { name: '烏龜怪', el: 'belly', hp: 150, atk: 12, def: 18, spd: 0.8, cd: 1.6, pow: 1.1, guard: 0.25, from: 4 },
+    skull: { name: '骷髏兵', el: 'bone', hp: 108, atk: 17, def: 10, spd: 1.3, cd: 1.3, pow: 1.3, st: 'broken', from: 4 },
+  };
+  // Boss（每 5 層一隻，體積 2×2 格，可以被四面八方圍毆）；輪流出現，第二輪之後更強
+  G.BOSSES = {
+    kingslime: { name: '史萊姆王', el: 'roll', hp: 820, atk: 21, def: 10, spd: 0.8, cd: 1.7, pow: 1.0, all: true, st: 'stun', chance: 0.3, size: 2, desc: '跳起來壓扁身邊所有人，30% 擊暈' },
+    queen: { name: '蜘蛛女王', el: 'fang', hp: 760, atk: 24, def: 8, spd: 1.2, cd: 1.5, pow: 0.9, all: true, st: 'bleed', size: 2, desc: '八隻腳同時亂咬，身邊全部流血' },
+    iceturtle: { name: '冰甲巨龜', el: 'bone', hp: 1050, atk: 20, def: 22, spd: 0.6, cd: 1.8, pow: 1.4, st: 'broken', guard: 0.2, size: 2, desc: '冰甲超硬、會上護盾嘲諷；重擊破甲' },
+    flower: { name: '深淵花妖', el: 'claw', hp: 900, atk: 23, def: 12, spd: 0.9, cd: 1.5, pow: 0.75, all: true, hits: 2, st: 'bleed', drain: 0.3, size: 2, desc: '藤蔓連抽身邊所有人並吸血' },
+  };
+  G.BOSS_ORDER = ['kingslime', 'queen', 'iceturtle', 'flower'];
+  G.abyssMul = f => G.LV_MUL(1 + (f - 1) * 1.2) * (1 + 0.04 * (f - 1));           // 怪物能力倍率（第 1 層≈Lv1）
+  G.abyssReward = f => Math.round((30 + 25 * f) * (1 + 0.08 * f) * (f % 5 === 0 ? 3 : 1));   // 每層獎金，Boss 層 ×3
+  G.abyssXp = f => Math.round((18 + f * 9) * (f % 5 === 0 ? 2 : 1));
+  G.ABYSS_REST = 0.15;   // 過一層：活著的隊員回 15% 最大 HP（倒下的這趟不能再上）
+  // 第 28 輪：地牢卡牌——每收購一家店得到一張（卡牌效果依店家順序輪流），出戰前選最多 10 張帶進去；
+  // 每層開打前從帶的牌隨機抽 3 張選 1 張，效果一直生效到離開地牢（同種可疊加）
+  G.DECK_MAX = 10;
+  G.CARD_FX = {
+    heal:   { name: '療癒溫泉', icon: '♨', desc: '全體每通過一層，回復 33% 最大 HP', v: 0.33 },
+    revive: { name: '九命不死', icon: '✚', desc: '全體每通過一層，倒下的隊員復活 1 次（回 30% HP）', v: 0.3 },
+    atk:    { name: '利爪強化', icon: '⚔', desc: '全體攻擊傷害 +15%', v: 0.15 },
+    dodge:  { name: '貓步輕盈', icon: '💨', desc: '全體閃避率 +8%', v: 0.08 },
+    cd:     { name: '急速連擊', icon: '⏱', desc: '全體技能冷卻 -20%', v: 0.2 },
+    def:    { name: '厚毛護甲', icon: '🛡', desc: '全體防禦 +20%', v: 0.2 },
+    hp:     { name: '罐罐補給', icon: '❤', desc: '全體最大 HP +15%', v: 0.15 },
+    shield: { name: '肚肚護盾', icon: '◈', desc: '每層開場全體獲得護盾（20% 最大 HP）', v: 0.2 },
+    gold:   { name: '招財貓爪', icon: '$', desc: '每層獎金 +30%', v: 0.3 },
+    xp:     { name: '修行肉球', icon: '★', desc: '每層經驗 +50%', v: 0.5 },
+  };
+  // 第 31 輪：30 張卡全部不同功能。kind：normal 一般（紫）／mech 機制（藍）／aura 靈氣（橘）／power 強力（紅）
+  // 「1 個行動」＝我方標準出手間隔 1.25 秒（G.ABYSS_TICK）；狀態持續「N 個行動」＝中招者自己行動 N 次
+  Object.keys(G.CARD_FX).forEach(k => { G.CARD_FX[k].kind = 'normal'; });
+  Object.assign(G.CARD_FX, {
+    mMark:    { kind: 'mech', tag: '機制 A', name: '暗影印記', icon: '◉', desc: '每 3 個行動，敵人全體掛上「標記」（下一次受到的傷害 +40%）' },
+    mBleed:   { kind: 'mech', tag: '機制 B', name: '血之詛咒', icon: '🩸', desc: '每 3 個行動，敵人全體掛上「流血」（每跳＝我方平均攻擊 35%）' },
+    mBreak:   { kind: 'mech', tag: '機制 C', name: '碎甲震波', icon: '⚒', desc: '每 3 個行動，敵人全體掛上「破甲」（防禦減半）' },
+    mKill:    { kind: 'mech', tag: '機制 D', name: '嗜血狂熱', icon: '☠', desc: '每打倒 1 個敵人：全隊傷害 +3%、防禦 +2%，並回復 5% 最大 HP（該層有效，最多 5 層）' },
+    mGrief:   { kind: 'mech', tag: '機制 E', name: '悲憤之力', icon: '💢', desc: '每有 1 位隊友倒下，全隊暴擊傷害 +250%（最多 4 位＝+1000%；要有強力卡 D 才會暴擊）' },
+    mSac:     { kind: 'mech', tag: '機制 F', name: '獻祭儀式', icon: '⚱', desc: '每層開場 7 個行動後，隨機獻祭 1 位隊友（立刻倒下），全隊獲得「死者最大 HP」的護盾' },
+    mRise:    { kind: 'mech', tag: '機制 G', name: '不死軍團', icon: '⚰', desc: '每層開場復活倒下的隊友（50% HP）；但全隊傷害 +15%、防禦 -15%、受到治療 -25%' },
+    mNoHeal:  { kind: 'mech', tag: '機制 H', name: '鐵壁之軀', icon: '⬢', desc: '全隊無法受到治療；但獲得的護盾變 3 倍' },
+    mLast:    { kind: 'mech', tag: '機制 I', name: '最後倖存者', icon: '♛', desc: '只剩 1 位隊員時：受到傷害 -50%、傷害 +30%、閃避 +10%、防禦 +20%，並立刻獲得 50% 最大 HP 護盾' },
+    mBerserk: { kind: 'mech', tag: '機制 J', name: '背水一戰', icon: '⚡', desc: '每層開場全隊現有 HP -50%；但傷害 +77%' },
+    aRally:   { kind: 'aura', tag: '靈氣 A', name: '集結靈氣', icon: '✦', desc: '每位隊員周圍 5×5 內每有 1 位隊友，傷害 +3%（可疊加）' },
+    aRegen:   { kind: 'aura', tag: '靈氣 B', name: '治癒靈氣', icon: '✿', desc: '每位隊員周圍 5×5：每個行動回復範圍內隊友 5 HP（範圍重疊可疊加）；範圍內敵人防禦 -15%（不疊加）' },
+    aBurn:    { kind: 'aura', tag: '靈氣 C', name: '烈焰靈氣', icon: '🔥', desc: '每位隊員周圍 3×3：每個行動灼燒範圍內敵人，傷害＝自己傷害的 25%（火焰傷害，無視防禦）' },
+    aDecay:   { kind: 'aura', tag: '靈氣 D', name: '衰老靈氣', icon: '⌛', desc: '每位隊員周圍 3×3：每個行動給範圍內敵人掛「衰老」5 個行動——傷害 -20%、受到傷害 +15%' },
+    aWard:    { kind: 'aura', tag: '靈氣 E', name: '淨化靈氣', icon: '❂', desc: '每位隊員周圍 5×5 內的隊友不會被掛上負面狀態（流血、暈眩、破甲、剃骨、標記）' },
+    pDef:     { kind: 'power', tag: '強力 A', name: '鋼鐵意志', icon: '🛡', desc: '全隊防禦 +30%、最大 HP +15%' },
+    pAtk:     { kind: 'power', tag: '強力 B', name: '狂戰之魂', icon: '⚔', desc: '全隊傷害 +30%、最大 HP +15%' },
+    pDodge:   { kind: 'power', tag: '強力 C', name: '幻影步伐', icon: '👣', desc: '全隊閃避 +30%、最大 HP +15%' },
+    pCrit:    { kind: 'power', tag: '強力 D', name: '致命一擊', icon: '✸', desc: '我方可以暴擊：暴擊率 5%、暴擊傷害 2 倍' },
+    pBoom:    { kind: 'power', tag: '強力 E', name: '殉爆之心', icon: '💥', desc: '隊員倒下時爆炸：周圍 5×5 的敵人受到「死者最大 HP」的傷害，範圍內隊友回復 100% HP' },
+  });
+  G.CARD_KIND = { normal: { name: '一般卡', color: '#a070ff' }, mech: { name: '機制卡', color: '#4aa3ff' }, aura: { name: '靈氣卡', color: '#ff9f43' }, power: { name: '強力卡', color: '#ff4d4d' } };
+  G.ABYSS_TICK = 1.25;
+  // 收購順序對應：第 1～10 家一般卡、11～20 家機制卡、21～25 家靈氣卡、26～30 家強力卡（30 張全部不同）
+  G.CARD_ORDER = ['heal', 'revive', 'atk', 'dodge', 'cd', 'def', 'hp', 'shield', 'gold', 'xp',
+    'mMark', 'mBleed', 'mBreak', 'mKill', 'mGrief', 'mSac', 'mRise', 'mNoHeal', 'mLast', 'mBerserk',
+    'aRally', 'aRegen', 'aBurn', 'aDecay', 'aWard', 'pDef', 'pAtk', 'pDodge', 'pCrit', 'pBoom'];
+  G.cardOf = rid => { const i = G.RIVALS.findIndex(r => r.id === rid), r = G.RIVALS[i]; return { id: rid, fx: G.CARD_ORDER[i % G.CARD_ORDER.length], shop: r.name, city: r.city }; };
+
+  // 第 28 輪：神秘模式（設定裡輸入密碼）
+  G.SECRET = {
+    code: '7777777', money: 1000000,
+    pets: [['黃仁勳', 'dog'], ['基金經理人', 'dog'], ['不夜城大V', 'dog'], ['芒果果', 'cat'], ['哄成胚胎', 'cat']],
+  };
 })();
 
 // ================= 第 6 輪：行銷投放、貓狗改造（付費）=================
@@ -394,15 +475,16 @@ window.G = window.G || {};
   // ---- 廣告 ----
   // days：投放天數（買下當天算第 1 天，同一檔再買＝延長）
   // traffic 來客 / spend 客單 / patience 耐心：都是加成比例，不同廣告可疊加
-  // rep：買下時評價一次加減；rival：每天打烊扣對手存款比例（all＝全部未收購對手、one＝指定一家）
+  // rep：買下時評價一次加減
+  // 第 32 輪 rv：投放期間「全部未收購店家」的收購戰鬥貓狗——healCut 受到治療 -%、hpCut 最大 HP -%、dmgCut 傷害 -%、defCut 防禦 -%、dodgeCut 閃避 -%、startHp 開場 HP 剩幾成
   // risk：買下時被抓包機率（扣 riskRep 評價）
   G.ADS = {
     seo: { name: 'SEO 廣告', cost: 180, days: 3, traffic: 0.2, desc: '搜尋「台北 吸貓」排第一，穩穩帶客。' },
     geo: { name: 'GEO 廣告', cost: 320, days: 3, traffic: 0.25, patience: 0.15, desc: '讓 AI 助理推薦你的店，客人慕名而來、比較有耐心。' },
-    net: { name: '聯播網廣告', cost: 280, days: 2, traffic: 0.35, rival: 'all', rivalPct: 0.02, desc: '橫幅廣告洗遍全網，順便搶走對手一點生意。' },
-    ott: { name: 'OTT 廣告', cost: 600, days: 3, traffic: 0.45, spend: 0.1, rep: 0.2, rival: 'all', rivalPct: 0.03, desc: '串流平台片頭廣告，品牌感大增，客人更捨得花。' },
-    jensen: { name: '黃仁燻代言廣告', cost: 1500, days: 4, traffic: 0.8, spend: 0.25, rep: 0.4, rival: 'all', rivalPct: 0.05, desc: '穿皮衣的大老闆抱著貓說「The more you pet, the more you save」，全世界瘋搶。' },
-    troll: { name: '網軍', cost: 450, days: 3, traffic: 0.1, rival: 'one', rivalPct: 0.12, risk: 0.2, riskRep: 0.5, desc: '指定一家對手狂刷負評，對方存款每天大失血；20% 機率被抓包，評價 -0.5。' },
+    net: { name: '聯播網廣告', cost: 280, days: 2, traffic: 0.35, rv: { healCut: 0.2 }, desc: '橫幅廣告洗遍全網，客人一波一波來；對手的貓狗被比下去，療傷都沒心情。' },
+    ott: { name: 'OTT 廣告', cost: 600, days: 3, traffic: 0.45, spend: 0.1, rep: 0.2, rv: { hpCut: 0.15 }, desc: '串流平台片頭廣告，品牌感大增，客人更捨得花。' },
+    jensen: { name: '黃仁燻代言廣告', cost: 1500, days: 4, traffic: 0.8, spend: 0.25, rep: 0.4, rv: { dmgCut: 0.2 }, desc: '穿皮衣的大老闆抱著貓說「The more you pet, the more you save」，全世界瘋搶。' },
+    troll: { name: '網軍', cost: 450, days: 3, traffic: 0.1, rv: { defCut: 0.25, dodgeCut: 0.2, startHp: 0.5 }, risk: 0.2, riskRep: 0.5, desc: '對所有未收購的對手狂刷負評，對方員工士氣崩盤；20% 機率被抓包，評價 -0.5。' },
   };
   G.AD_ORDER = ['seo', 'geo', 'net', 'ott', 'jensen', 'troll'];
   // 第 8 輪：投放天數可選，價格依天數等比（cost／days＝每天單價）
@@ -424,6 +506,22 @@ window.G = window.G || {};
     NAME_MAX: 8,
   };
   G.TRAIN_NAME = { hp: 'HP', atk: '攻擊', def: '防禦' };
+  // 第 30 輪：地牢光環——每隻貓狗可裝 1 個，南極深淵與收購戰鬥都有效；同一隊重複裝同一個不會疊加
+  G.MOD.aura = lvl => 200 + lvl * 20;
+  G.AURAS = {
+    hp:      { tag: 'A', name: '生命光環', desc: '全體最大 HP +15%' },
+    rage:    { tag: 'B', name: '怒氣光環', desc: '自己被攻擊時，全體傷害 +2%（最多疊 5 層）' },
+    hex:     { tag: 'C', name: '詛咒光環', desc: '場上敵人每有 1 個負面狀態，全體防禦 +2%（無上限）' },
+    focus:   { tag: 'D', name: '專注光環', desc: '全體無法閃避，原本的閃避率轉成傷害 +%' },
+    ghost:   { tag: 'E', name: '幽影光環', desc: '全體受到療癒無效（不回血），但每次受到療癒閃避 +1%（最多 +50%）' },
+    berserk: { tag: 'F', name: '狂暴光環', desc: '全體最大 HP -5%，但傷害 +15%' },
+    martyr:  { tag: 'G', name: '獻祭光環', desc: '自己最大 HP -12%；全體閃避 +10%、技能冷卻 -15%' },
+    fort:    { tag: 'H', name: '堡壘光環', desc: '全體防禦 +25%，但自己技能傷害 -10%' },
+    unity:   { tag: 'I', name: '團結光環', desc: '每有 1 位活著的隊友，全隊攻擊 +2%、防禦 +2%、技能冷卻 -3%' },
+    haste:   { tag: 'J', name: '疾風光環', desc: '全體技能冷卻 -20%，但自己防禦 -10%' },
+    bulwark: { tag: 'K', name: '壁壘光環', desc: '全體閃避不再閃躲，改成：獲得的護盾 +閃避%、防禦 +閃避的一半%；並且開場獲得 20% 最大 HP 護盾（可跟卡牌疊加）。不影響專注光環' },
+  };
+  G.AURA_ORDER = Object.keys(G.AURAS);
 
   // ---- 外觀選項 ----
   G.PET_STYLES = {
@@ -441,7 +539,7 @@ window.G = window.G || {};
   ];
   G.PATTERNS = [
     { id: 'solid', name: '純色' }, { id: 'belly', name: '白肚' }, { id: 'cap', name: '頭斑' },
-    { id: 'spots', name: '斑點' }, { id: 'tabby', name: '虎斑' }, { id: 'calico', name: '三花' },
+    { id: 'spots', name: '斑點' }, { id: 'tabby', name: '虎斑' }, { id: 'calico', name: '三花' }, { id: 'mous', name: '拉莫鬍' },
   ];
   const lum = hex => { const n = parseInt(hex.slice(1), 16); return (0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) / 255; };
   const darker = (hex, a) => { const n = parseInt(hex.slice(1), 16); const f = v => Math.round(v * (1 - a)).toString(16).padStart(2, '0'); return '#' + f(n >> 16) + f((n >> 8) & 255) + f(n & 255); };
@@ -455,12 +553,14 @@ window.G = window.G || {};
     if (co.pat === 'spots') co.sp = accent;
     if (co.pat === 'tabby') co.tb = darker(b, 0.5);
     if (co.pat === 'calico') { co.p = '#fbf6ee'; co.p2 = col.id === 'orange' ? '#34343c' : '#f0a050'; co.sp = '#34343c'; }
+    // 第 26 輪：拉莫鬍（白底＋選的顏色當頭罩/耳朵/背斑/尾巴/嘴邊鬍子，額頭留白線；選白色就用橘）
+    if (co.pat === 'mous') { co.b = '#f4f1ea'; co.vn = col.id === 'white' ? '#f0a050' : col.b; }
     return co;
   };
   // 舊 coat 推回選項（給改造畫面預選）
   G.coatSel = function (species, co) {
     const exact = G.COAT_COLORS.find(c => c.id === co.cid) || G.COAT_COLORS.find(c => c.b === co.b);
-    const pat = co.pat || (co.tb ? 'tabby' : co.sp && co.p2 ? 'calico' : co.sp ? 'spots' : co.p2 ? 'cap' : co.p ? 'belly' : 'solid');
+    const pat = co.pat || (co.vn ? 'mous' : co.tb ? 'tabby' : co.sp && co.p2 ? 'calico' : co.sp ? 'spots' : co.p2 ? 'cap' : co.p ? 'belly' : 'solid');
     return { cid: exact ? exact.id : G.COAT_COLORS[0].id, pat, st: co.st || G.PET_STYLES[species][0].id };
   };
 })();
