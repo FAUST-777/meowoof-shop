@@ -87,6 +87,14 @@
   function showSettings() {
     const st = G.settings;
     modal(`<div class="mhead"><h2>設定</h2><button class="sm" data-closemodal>關閉</button></div>
+      <h3>語言 / Language</h3>
+      <label class="langpick settingslang"><span>🌐</span><select id="langSelect" aria-label="語言">
+        <option value="zh-Hant">繁體中文</option>
+        <option value="zh-Hans">简体中文</option>
+        <option value="ja">日本語</option>
+        <option value="en">English</option>
+        <option value="ko">한국어</option>
+      </select></label>
       <h3>音樂</h3>
       <label class="tog"><input type="checkbox" id="bgmOn" ${st.bgmOn !== false ? 'checked' : ''}> 背景音樂</label>
       <div class="vol"><span>音量</span><input type="range" id="bgmVol" min="0" max="100" value="${st.bgmVol}"><b id="bgmVolN">${st.bgmVol}</b></div>
