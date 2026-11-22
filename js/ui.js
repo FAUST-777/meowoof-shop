@@ -95,6 +95,8 @@
         <a class="donate" href="${G.DONATE_URL}" target="_blank" rel="noopener noreferrer">PayPal 斗內作者</a>${G.OTHER_GAMES}` : ''}
       <h3>存檔</h3><p class="muted">存檔放在這台裝置的瀏覽器裡。要換手機或電腦玩，先在這裡匯出，再到另一台匯入。</p>
       ${saveBox()}
+      <h3>神秘模式</h3><p class="muted">知道密碼的人才進得去。</p>
+      <div class="brow secretrow"><input id="secretCode" type="password" inputmode="numeric" autocomplete="off" placeholder="輸入密碼"><button class="primary" data-secret>啟動</button></div>
       <h3>重置遊戲</h3><p class="muted">清掉這台裝置的遊戲紀錄，從選陣營重新開始（無法復原，要留的話先匯出存檔）。</p>
       <div class="brow"><button class="danger" data-hardreset>重置遊戲紀錄</button></div>`);
   }
@@ -107,6 +109,11 @@
   // ---------------- 第 23 輪：試營運（功能逐步開放＋鏡頭跟拍客人） ----------------
   const TUT_LOCK = { 1: ['staff', 'hire', 'fin', 'map', 'mkt', 'mod'], 2: ['staff', 'hire', 'fin', 'map', 'mkt', 'mod'], 3: ['fin', 'map', 'mkt', 'mod'] };
   const tutLocked = k => !!(G.S && G.S.tut && TUT_LOCK[G.S.tut].includes(k));
+  function abyssSeen() {
+    const S = G.S; if (!S) return true;
+    if (!S.abyssSeen && (UI.rival === 'abyss' || (S.abyss && (S.abyss.runs || S.abyss.best)))) { S.abyssSeen = true; save(); }
+    return !!S.abyssSeen;
+  }
   function tutHud() {
     const S = G.S, tut = S && S.tut;
     document.querySelectorAll('.tabs [data-tab], .views [data-view]').forEach(b => {
@@ -114,6 +121,9 @@
       if (b.disabled !== lk) { b.disabled = lk; b.classList.toggle('locked', lk); b.title = lk ? '試營運中，之後開放' : ''; }
       const dot = (tut === 2 && k === 'build') || (tut === 3 && k === 'hire');
       if (b.classList.contains('dot') !== dot) b.classList.toggle('dot', dot);
+      // 第 35 輪：還沒點過南極深淵 → 「收購戰鬥」閃爍
+      const bl = k === 'map' && !lk && !abyssSeen();
+      if (b.classList.contains('blink') !== bl) b.classList.toggle('blink', bl);
     });
   }
   const CAM = { z: 1, x: 0.5, y: 0.5, id: null };
@@ -178,12 +188,13 @@
   function applyCg() {
     const open = !!G.settings.cgOpen;
     $('#stage').classList.toggle('cgopen', open);
-    // 手機：主畫面整個折疊，狀態記在設定
-    const fold = !!G.settings.stageFold;
+    // 手機：主畫面整個折疊（同天空裂洞的戰鬥畫面折疊），狀態記在設定
+    const fold = false;   // 第 28 輪：手機主畫面常駐（面板改成可拉動高度），不再折疊
     $('#stage').classList.toggle('folded', fold);
     $('[data-fold]').textContent = fold ? '▼ 展開畫面' : '▲';
     $('[data-fold]').title = fold ? '展開主畫面' : '折疊主畫面';
     $('[data-cgtog]').textContent = open ? '收起經營數據 ▲' : '展開經營數據（金流／成本／營運／店況）▼';
+    $('#panel').classList.toggle('cgopen', open);
     fitStage();
   }
   function setBrand() { const t = G.shopTitle(G.S); $('.brand').textContent = t; document.title = t; }
@@ -365,26 +376,27 @@
     const S = G.S, m = G.sim.metrics();
     const r = UI.rival && B.rival(UI.rival);
     let sel = `<section class="card"><p class="muted">點地圖上的紅色小店，查看對手資料。</p></section>`;
+    if (UI.rival === 'abyss') sel = abyssCard();
     if (r) {
-      const w = S.world.shops[r.id], t = B.rivalTeam(r), stake = G.stake(r);
+      const w = S.world.shops[r.id], t = B.rivalTeam(r), rvl = G.sim.rivalFxList();
       const els = t.slots.filter(Boolean).map(u => ic('el_' + u.bt.el)).join(' ');
       sel = `<section class="card rival"><h3>${ic(w.owned ? 'houseG' : 'houseR')} ${r.name}</h3>
         <div class="kv"><span>地點</span><b>${r.city}</b><span>陣營</span><b>${G.FACTIONS[r.fac].name}</b>
           <span>戰鬥員</span><b>Lv${r.lvl}</b><span>戰績</span><b>${w.wins} 勝 ${w.losses} 敗</b>
-          <span>每場賭注</span><b>$${stake}</b><span>收購需贏</span><b>${G.winsNeed(r)} 場</b>${G.rivalBoost(r) > 1 ? `<span>敵方能力</span><b class="bad">HP／攻／防 +${Math.round((G.rivalBoost(r) - 1) * 100)}%</b>` : ''}<span>收購後日收</span><b class="good">+$${G.branchIncome(r)}</b></div>
-        ${w.owned ? `<p class="good"><b>已收購！</b>每天都有分店收入。</p>
+          <span>收購條件</span><b>打贏 1 場</b>${G.rivalBoost(r) > 1 ? `<span>敵方能力</span><b class="bad">HP／攻／防 +${Math.round((G.rivalBoost(r) - 1) * 100)}%</b>` : ''}<span>收購後日收</span><b class="good">+$${G.branchIncome(r)}</b></div>
+        ${w.owned ? `<p class="good"><b>已收購！</b>每天都有分店收入。</p>${rewardCard(r, true)}
         <p class="muted">重複切磋：不用賭注，打贏拿該店日收 10%（$${G.sparReward(r)}），輸了不扣錢；貓狗照樣拿經驗。</p>
         <button class="primary big" data-prep>重複切磋（贏 +$${G.sparReward(r)}）</button>` : `
-        <div class="cashbar"><span>對方存款 $${w.cash} / $${r.cash}</span><div class="fbar"><i style="width:${w.cash / r.cash * 100}%;background:#ff6b6b"></i></div></div>
         <p class="muted">敵方 ${t.slots.filter(Boolean).length} 隻　屬性：${els}</p>
-        ${G.sim.rivalHitPct(r.id) ? `<p class="warn">行銷打擊中：每天打烊存款 -${Math.round(G.sim.rivalHitPct(r.id) * 100)}%</p>` : ''}
-        <p class="muted">贏一場從對方存款拿 $${stake}，輸了付給對方 $${stake}。對方存款歸零就收購。</p>
+        ${rvl.length ? `<p class="warn">行銷打擊中（收購戰鬥時對方全體）：${rvl.join('、')}</p>` : ''}
+        <p class="muted">不用賭注，打贏一場就收購；輸了不扣錢，可以再挑戰。</p>
+        ${rewardCard(r, false)}
         <button class="primary big" data-prep>出戰準備</button>`}</section>`;
     }
     const list = G.RIVALS.map(rv => {
       const w = S.world.shops[rv.id];
-      return `<button class="rrow ${w.owned ? 'owned' : ''} ${rv.id === UI.rival ? 'on' : ''}" data-rival="${rv.id}">${ic(w.owned ? 'houseG' : 'houseR', 1)}<b>${rv.city}</b><span>Lv${rv.lvl}</span><span>${w.owned ? '已收購' : '$' + w.cash}</span></button>`;
-    }).join('');
+      return `<button class="rrow ${w.owned ? 'owned' : ''} ${rv.id === UI.rival ? 'on' : ''}" data-rival="${rv.id}">${ic(w.owned ? 'houseG' : 'houseR', 1)}<b>${rv.city}</b><span>Lv${rv.lvl}</span><span>${w.owned ? '已收購' : '未收購'}</span></button>`;
+    }).join('') + `<button class="rrow abyss ${UI.rival === 'abyss' ? 'on' : ''} ${G.S.abyssSeen || UI.rival === 'abyss' ? '' : 'blink'}" data-rival="abyss"><img class="pxi" src="${D.monIcon('kingslime', true)}" alt=""><b>${G.ABYSS.name}</b><span>???</span><span>最深 B${G.abyss.best()}</span></button>`;
     return `<section class="card"><h3>${ic('flag')}收購進度 ${m.owned} / ${G.RIVALS.length}</h3>
         <div class="kv"><span>現金</span><b>${money(S.money)}</b><span>分店日收</span><b class="good">+$${m.branch}</b></div></section>
       ${sel}<section class="card"><h3>全世界店家</h3><p class="muted">綠色＝已收購的分店，點進去可以「重複切磋」賺日收 10%。</p><div class="rlist">${list}</div></section>`;
@@ -402,7 +414,7 @@
     if (a.spend) out.push(`客單 +${pct(a.spend)}`);
     if (a.patience) out.push(`耐心 +${pct(a.patience)}`);
     if (a.rep) out.push(`評價 +${a.rep}`);
-    if (a.rival) out.push(`${a.rival === 'all' ? '全部對手' : '指定對手'}存款每天 -${pct(a.rivalPct)}`);
+    if (a.rv) G.sim.rivalFxList(a.rv).forEach(x => out.push(`未收購對手${x}`));
     return out.map(x => `<span class="eff">${x}</span>`).join('');
   }
   function adsPanel() {
@@ -412,20 +424,47 @@
     const cards = G.AD_ORDER.map(id => {
       const a = G.ADS[id], cur = S.ads[id], dd = UI.adDays[id] || G.AD_DAYS[0], price = G.adPrice(id, dd);
       const daySel = `<div class="seg days">${G.AD_DAYS.map(n => `<button class="${n === dd ? 'on' : ''}" data-addays="${id}:${n}">${n} 天<small>$${G.adPrice(id, n)}</small></button>`).join('')}</div>`;
-      const tgt = a.rival === 'one' ? `<label class="tgt">目標 <select data-troll>${open.map(r => `<option value="${r.id}" ${r.id === UI.troll ? 'selected' : ''}>${r.city} ${r.name}（$${S.world.shops[r.id].cash}）</option>`).join('')}</select></label>` : '';
+      const tgt = a.rival === 'one' ? `<label class="tgt">目標 <select data-troll>${open.map(r => `<option value="${r.id}" ${r.id === UI.troll ? 'selected' : ''}>${r.city} ${r.name}（Lv${r.lvl}）</option>`).join('')}</select></label>` : '';
       return `<section class="card mktcard ${cur ? 'live' : ''}"><h3>${ic(AD_ICON[id])} ${a.name}${cur ? `<span class="chip on">投放中・剩 ${cur.left} 天</span>` : ''}</h3>
         <p class="muted">${a.desc}</p><div class="effs">${adEffects(a)}</div>
         ${cur && a.rival === 'one' && cur.target ? `<p class="warn">正在攻擊：${B.rival(cur.target).name}</p>` : ''}${tgt}
         <div class="prow">${daySel}<button class="primary" data-ad="${id}" ${a.rival === 'one' && !open.length ? 'disabled' : ''}>${cur ? `加碼 +${dd} 天` : `投放 ${dd} 天`} $${price}</button></div></section>`;
     }).join('');
-    const hits = open.filter(r => G.sim.rivalHitPct(r.id)).length;
+    const hits = G.sim.rivalFxList().length ? open.length : 0;
     return `<section class="card"><h3>${ic('mega')}目前效果</h3>
         <div class="kv"><span>來客</span><b class="${fx.traffic ? 'good' : ''}">+${pct(fx.traffic)}</b><span>客單</span><b class="${fx.spend ? 'good' : ''}">+${pct(fx.spend)}</b>
         <span>耐心</span><b class="${fx.patience ? 'good' : ''}">+${pct(fx.patience)}</b><span>被打擊對手</span><b>${hits} 家</b>
         <span>現金</span><b>${money(S.money)}</b><span>累計行銷</span><b>$${S.total.mkt || 0}</b></div>
-        <p class="muted">可選投放 3／5／10 天，價格依天數等比。不同廣告效果會疊加，同一檔再買＝延長天數。客人變多要記得多擺摸摸台、多請貓狗，不然排不到會生氣。打烊時扣對手存款，存款越少，越少場就能收購。</p></section>${cards}`;
+        <p class="muted">可選投放 3／5／10 天，價格依天數等比。不同廣告效果會疊加，同一檔再買＝延長天數。客人變多要記得多擺摸摸台、多請貓狗，不然排不到會生氣。聯播網、OTT、黃仁燻代言、網軍投放期間，全部未收購店家在收購戰鬥時會變弱（效果可疊加）。</p></section>${cards}`;
   }
   const modPetObj = () => G.S.pets.find(p => p.id === UI.modPet);
+  // 第 30 輪：地牢光環——出戰隊伍的光環一覽＋重複提示
+  const auraName = a => `${G.AURAS[a].tag}・${G.AURAS[a].name}`;
+  function teamAuraInfo() {
+    const S = G.S, team = S.team.slots.map(id => (id == null ? null : S.pets.find(p => p.id === id))).filter(Boolean);
+    const by = {};
+    team.forEach(p => { const a = p.bt.aura; if (a && G.AURAS[a]) (by[a] = by[a] || []).push(p.name); });
+    return { team, by, dup: Object.keys(by).filter(a => by[a].length > 1) };
+  }
+  function teamAuraHtml() {
+    const { by, dup } = teamAuraInfo(), ks = Object.keys(by);
+    return `<section class="card auracard"><h3>✨ 隊伍地牢光環</h3>
+      ${ks.length ? `<div class="effs">${ks.map(a => `<span class="eff ${by[a].length > 1 ? 'dupe' : ''}" title="${G.AURAS[a].desc}">${auraName(a)}（${by[a].join('、')}）</span>`).join('')}</div>` : '<p class="muted">出戰隊員都沒有光環（到「貓狗改造」裝）。</p>'}
+      ${dup.length ? `<p class="warn">⚠ 重複：${dup.map(a => `${G.AURAS[a].name}（${by[a].join('、')}）`).join('；')}。同一隊重複的光環不會疊加，只算一次。</p>` : ks.length ? '<p class="good">沒有重複的光環 ✓</p>' : ''}</section>`;
+  }
+  function auraModCard(p) {
+    const b = p.bt, cur = b.aura || null, cost = G.MOD.aura(b.lvl), { by } = teamAuraInfo(), inTeam = G.S.team.slots.includes(p.id);
+    const others = a => (by[a] || []).filter(n => n !== p.name);
+    const opts = [null].concat(G.AURA_ORDER).map(a => {
+      const on = cur === a, o = a ? others(a) : [];
+      return `<button class="opt ${on ? 'on' : ''} ${o.length ? 'dupe' : ''}" data-aura="${a || ''}" ${on ? 'disabled' : ''}><b>${a ? auraName(a) : '無光環'}</b><small>${a ? G.AURAS[a].desc : '拿掉光環（免費）'}</small>${o.length ? `<small class="warn">⚠ 隊伍裡 ${o.join('、')} 已經有，重複不疊加</small>` : ''}</button>`;
+    }).join('');
+    const dupNow = cur && others(cur).length;
+    return `<section class="card"><h3>✨ 地牢光環 <span class="cost">$${cost}</span></h3>
+      <p class="muted">每隻可以裝 1 個，貓狗都一樣。南極深淵、收購戰鬥都有效；「全體」＝整個出戰隊伍。同一隊有兩隻裝同一個光環不會疊加。${inTeam ? '' : '（這隻目前不在出戰隊伍裡）'}</p>
+      ${dupNow ? `<p class="warn">⚠ 目前的「${G.AURAS[cur].name}」跟 ${others(cur).join('、')} 重複了，只算一次。</p>` : ''}
+      <div class="opts">${opts}</div></section>`;
+  }
   // 第 14 輪：改造的操作區搬到主畫面（比較大）；說明看板搬到側欄
   function modWorkHtml() {
     const S = G.S;
@@ -468,6 +507,7 @@
         <section class="card"><h3>${ic('el_' + b.el)}屬性技能 <span class="cost">$${M.element(b.lvl)}</span></h3>
           <p class="muted">換屬性＝技能跟著換。HP／攻／防依新屬性重算，保留原本資質；等級、經驗、訓練不變。</p><div class="opts">${els}</div></section>
         <section class="card"><h3>${ic(p.species)}種族天賦 <span class="cost">$${M.talent(b.lvl)}</span></h3><div class="opts">${tals}</div></section>
+        ${auraModCard(p)}
         <section class="card"><h3>${ic('shop')}經營特性 <span class="cost">$${M.trait}</span></h3>
           <p class="muted">店裡上班用的特性（走路、結帳、摸摸…）。也可以買「無特性」拿掉；薪水會依新特性重算。</p>
           <div class="opts">${[null].concat(Object.keys(G.TRAITS)).map(t => { const on = (p.trait || null) === t; return `<button class="opt ${on ? 'on' : ''}" data-trait="${t || ''}" ${on ? 'disabled' : ''}><b>${t ? G.TRAITS[t].name : '無特性'}</b><small>${t ? G.TRAITS[t].desc : '拿掉目前的特性'}</small></button>`; }).join('')}</div></section>
@@ -510,8 +550,122 @@
   const comboChart = () => `<ul class="how">${G.COMBOS.map(c => `<li>${ic('el_' + c.el)}<b>${c.name}</b>：${c.desc}</li>`).join('')}</ul>
     <h4 class="sub">狀態</h4><ul class="how">${Object.keys(G.STATUS).map(k => `<li>${ic('st_' + k)}<b>${G.STATUS[k].name}</b>：${G.STATUS[k].desc}</li>`).join('')}</ul>
     <h4 class="sub">種族天賦</h4><ul class="how">${Object.values(G.TALENTS).map(t => `<li>${ic(t.sp)}<b>${t.name}</b>：${t.desc}</li>`).join('')}</ul>`;
+  // ---------------- 第 27 輪：南極深淵 ----------------
+  function abyssCard() {
+    const best = G.abyss.best(), mons = Object.keys(G.MONSTERS).map(k => `<img class="pxi" src="${D.monIcon(k)}" alt="" title="${G.MONSTERS[k].name}">`).join('');
+    return `<section class="card rival abyss"><h3>🏰 ${G.ABYSS.name}</h3>
+      <p class="muted">南極冰層下的${G.ABYSS.castle}，地底傳出怪聲……對手是誰？<b>???</b></p>
+      <div class="kv"><span>最深紀錄</span><b>B${best}</b><span>入場費</span><b class="good">免費</b>
+        <span>第 1 層獎金</span><b class="good">+$${G.abyssReward(1)}</b><span>Boss</span><b class="bad">每 5 層一隻</b></div>
+      <ul class="how"><li>選 5 隻出場，在地牢裡自由走動，<b>只能打十字方向相鄰的格子</b>，大家會自己靠近開打。</li>
+        <li>打完一層拿獎金＋經驗，可以<b>撤退</b>或<b>下一層</b>；越下面怪越強、錢越多。</li>
+        <li>HP 會帶到下一層（過關回 ${Math.round(G.ABYSS_REST * 100)}%），倒下的這趟不能再上。全滅只是結束，已拿的錢不會扣。</li>
+        <li>Boss 佔 2×2 格，可以四面圍毆。</li></ul>
+      <p class="mons">${mons}</p>
+      <button class="primary big" data-aprep>出戰準備</button></section>`;
+  }
+  function teamCard() {
+    const S = G.S, used = new Set(S.team.slots.filter(x => x != null)), full = used.size >= G.TEAM_MAX;
+    const slot = i => {
+      const cur = S.team.slots[i];
+      const opts = ['<option value="">（空）</option>'].concat(S.pets.map(p => {
+        const s = B.stats(p.bt), dis = (used.has(p.id) && p.id !== cur) || (full && cur == null && !used.has(p.id));
+        return `<option value="${p.id}" ${p.id === cur ? 'selected' : ''} ${dis ? 'disabled' : ''}>${p.name} Lv${p.bt.lvl}・${G.ELEMENTS[p.bt.el].name}・${G.SKILLS[p.bt.skill].name}・HP${s.maxHp} 攻${s.atk} 防${s.def}</option>`;
+      })).join('');
+      const p = cur != null && S.pets.find(q => q.id === cur);
+      return `<div class="slot"><span class="slab">${G.ROW_NAME[i % 3]}</span><button class="spick" data-pick="${i}" title="從列表選">${p ? `<img class="pxi" src="${D.petIcon(p)}" alt="">` : '＋'}</button><select data-slot="${i}">${opts}</select></div>`;
+    };
+    const grid = [0, 1, 2].map(row => `<div class="g6row">${slot(3 + row)}${slot(row)}</div>`).join('');
+    return `<section class="card"><h3>出戰隊員（${used.size}/${G.TEAM_MAX}）</h3>
+        <div class="g6head"><span>後列</span><span>前列 → 敵人</span></div>${grid}
+        <div class="brow"><button data-auto>自動配置</button><button data-clear>清空</button></div></section>`;
+  }
+  function aprepPanel() {
+    const can = G.abyss.canStart();
+    return `<section class="card"><h3>🏰 ${G.ABYSS.name}：出戰準備</h3>
+        <div class="kv"><span>對手</span><b>???</b><span>最深紀錄</span><b>B${G.abyss.best()}</b><span>我的現金</span><b>${money(G.S.money)}</b></div>
+        <p class="muted">進場後前列站最左邊第二排、後列站最左邊。技能照舊：單體技打身邊一隻，打整排／整列的技能改成打身邊十字所有敵人；療癒、護盾隨時可以放。</p>
+        <p class="tipline">直接點左邊戰場上的格子（或格子旁的頭貼鈕），就能從列表挑誰上場。</p></section>
+      ${teamCard()}
+      ${teamAuraHtml()}
+      ${deckCard()}
+      <section class="card">${can !== 'ok' ? `<p class="bad">至少要派 1 隻上場</p>` : ''}
+        <button class="primary big" data-adive ${can !== 'ok' ? 'disabled' : ''}>進入深淵！</button>
+        <button class="big2" data-view="map">返回地圖</button></section>`;
+  }
+  // 第 28 輪：地牢卡牌
+  const cardHtml = (c, attr, cls) => { const f = G.CARD_FX[c.fx], kd = G.CARD_KIND[f.kind]; return `<button class="dcard k-${f.kind} ${cls || ''}" ${attr}><span class="dci">${f.icon}</span><b>${f.name}</b><small class="dck">${f.tag || kd.name}</small><small class="dcs">${c.city}之牌</small><small>${f.desc}</small></button>`; };
+  // 第 32 輪：收購店家可以拿到的地牢卡牌
+  function rewardCard(r, got) {
+    const c = G.cardOf(r.id);
+    return `<div class="reward"><span class="muted">${got ? '已取得的地牢卡牌' : '收購後獲得地牢卡牌'}</span><div class="dgrid one">${cardHtml(c, 'disabled', got ? 'on' : '')}</div></div>`;
+  }
+  // 第 32 輪：深淵整備畫面——主畫面最上面顯示帶了幾張卡
+  function deckTip() {
+    const el = $('#deckTip'), on = UI.view === 'aprep' && G.S;
+    el.hidden = !on; if (!on) return;
+    const deck = G.abyss.deck(), own = G.abyss.cards().length;
+    const kinds = Object.keys(G.CARD_KIND).map(k => { const n = deck.filter(id => G.CARD_FX[G.cardOf(id).fx].kind === k).length; return n ? `<i class="k-${k}">${G.CARD_KIND[k].name.slice(0, 2)} ${n}</i>` : ''; }).join('');
+    const h = `🃏 帶進地牢的卡牌 <b>${deck.length}/${G.DECK_MAX}</b> 張<button class="sm" data-deckclear ${deck.length ? '' : 'disabled'}>清空卡片</button><small>（擁有 ${own} 張）</small>${kinds}`;
+    if (el.innerHTML !== h) el.innerHTML = h;
+  }
+  function deckCard() {
+    const own = G.abyss.cards(), deck = G.abyss.deck(), lock = G.RIVALS.length - own.length;
+    const list = own.map(c => cardHtml(c, `data-acard="${c.id}"`, deck.includes(c.id) ? 'on' : '')).join('');
+    return `<section class="card deckcard"><h3>🃏 收購卡牌（帶 ${deck.length}/${G.DECK_MAX} 張）</h3>
+        <p class="muted">每收購一家店得到一張該店的地牢牌。點卡牌選要帶的（最多 ${G.DECK_MAX} 張）。每層開打前從帶的牌隨機抽 3 張選 1 張，效果一直生效到離開地牢，同種可以疊加。</p>
+        ${own.length ? `<div class="dgrid">${list}</div>` : '<p class="warn">還沒有卡牌：先去收購店家！</p>'}
+        ${lock ? `<p class="muted">還有 ${lock} 張沒拿到（收購更多店家解鎖）</p>` : ''}
+        <details class="fxall"><summary>全部 ${G.CARD_ORDER.length} 張卡牌功能一覽</summary>
+        <p class="muted">「1 個行動」＝我方標準出手間隔約 1.25 秒；狀態持續 N 個行動＝中招者自己行動 N 次。</p>
+        ${Object.keys(G.CARD_KIND).map(kd => `<h4 class="fxk k-${kd}">${G.CARD_KIND[kd].name}</h4><ul>${G.CARD_ORDER.filter(k => G.CARD_FX[k].kind === kd).map(k => { const r = G.RIVALS[G.CARD_ORDER.indexOf(k)], got = r && G.S.world.shops[r.id] && G.S.world.shops[r.id].owned; return `<li class="${got ? '' : 'lock'}"><b>${G.CARD_FX[k].icon} ${G.CARD_FX[k].tag ? G.CARD_FX[k].tag + '・' : ''}${G.CARD_FX[k].name}</b>：${G.CARD_FX[k].desc}<small>（${r ? r.city : '—'}${got ? '・已取得' : '・未取得'}）</small></li>`; }).join('')}</ul>`).join('')}</details></section>`;
+  }
+  const buffsHtml = () => { const b = G.abyss.buffList(); return b.length ? `<div class="effs">${b.map(x => `<span class="eff k-${G.CARD_FX[x.fx].kind}">${G.CARD_FX[x.fx].icon} ${G.CARD_FX[x.fx].name}${x.n > 1 ? ' ×' + x.n : ''}</span>`).join('')}</div>` : '<p class="muted">還沒有觸發卡牌效果</p>'; };
+  const pickHtml = R => R.choices.map(id => cardHtml(G.cardOf(id), `data-apick="${id}"`)).join('');
+  function abyssPanel() {
+    const R = G.abyss.run; if (!R) return '';
+    const f = R.floor, boss = f % 5 === 0;
+    let act;
+    if (R.state === 'clear') act = `<section class="card result win"><h3>第 ${f} 層清空！</h3>
+        <div class="kv"><span>獎金</span><b class="good">+$${R.gain}</b><span>經驗</span><b>每隻 +${R.xp}</b><span>這趟共賺</span><b class="good">$${R.earned}</b><span>下一層</span><b class="${(f + 1) % 5 === 0 ? 'bad' : ''}">B${f + 1}${(f + 1) % 5 === 0 ? `・Boss ${G.BOSSES[G.abyss.bossOf(f + 1)].name}` : ''}（獎金 $${G.abyssReward(f + 1)}）</b></div>
+        ${R.ups.length ? `<p class="good">升級：${R.ups.join('、')}</p>` : ''}
+        <div class="brow"><button data-aretreat>撤退</button><button class="primary" data-anext>下一層 ▼</button></div></section>`;
+    else if (R.state === 'dead') act = `<section class="card result lose"><h3>全滅……</h3>
+        <div class="kv"><span>停在</span><b>B${f}</b><span>這趟共賺</span><b class="good">$${R.earned}</b><span>最深紀錄</span><b>B${G.abyss.best()}</b></div>
+        <div class="brow"><button data-aretreat>回地圖</button><button class="primary" data-aprep>再挑戰一次</button></div></section>`;
+    else if (R.state === 'pick') act = `<section class="card result"><h3>🃏 第 ${f} 層開打前：選 1 張卡牌</h3><div class="dgrid">${pickHtml(R)}</div><p class="muted">剩下 ${R.pool.length} 張牌可抽</p></section>`;
+    else act = `<section class="card"><p class="muted">播放速度用最上面的 1×／2×／4×，II 暫停。</p><div class="brow"><button data-aretreat>放棄這層・撤退</button></div></section>`;
+    return `<section class="card"><h3>🏰 ${G.ABYSS.name} B${f}${boss ? `・Boss ${G.BOSSES[G.abyss.bossOf(f)].name}` : ''}</h3>
+        <div class="kv"><span>這趟共賺</span><b class="good">$${R.earned}</b><span>最深紀錄</span><b>B${G.abyss.best()}</b></div>
+        ${boss ? `<p class="warn">${G.BOSSES[G.abyss.bossOf(f)].desc}</p>` : ''}</section>
+      ${act}<section class="card"><h3>本趟卡牌效果</h3>${buffsHtml()}</section><section class="card"><h3>隊員</h3><div id="ateam">${abyssTeam()}</div></section>
+      <section class="card"><h3>戰鬥紀錄</h3><ul class="blog" id="alog"></ul></section>`;
+  }
+  function abyssTeam() {
+    const R = G.abyss.run; if (!R) return '';
+    const pets = R.units.filter(u => u.side === 0), out = R.team.filter(t => !pets.some(u => u.pid === t.pid));
+    return pets.map(u => `<div class="arow ${u.hp <= 0 ? 'down' : ''}"><b>${u.name}</b><div class="fbar"><i style="width:${u.hp / u.maxHp * 100}%;background:${u.hp / u.maxHp > 0.5 ? '#5ad17a' : u.hp / u.maxHp > 0.25 ? '#f2c94c' : '#ff6b6b'}"></i></div><span>${u.hp}/${u.maxHp}</span></div>`).join('')
+      + out.map(t => { const p = G.S.pets.find(q => q.id === t.pid); if (!p) return ''; const wait = !pets.length && R.carry[t.pid] !== 0; return `<div class="arow ${wait ? '' : 'down'}"><b>${p.name}</b><span>${wait ? '準備進場' : '已倒下'}</span></div>`; }).join('');
+  }
+  function updAbyss() {
+    const R = G.abyss.run; if (!R) return;
+    const t = $('#ateam'); if (t) t.innerHTML = abyssTeam();
+    const l = $('#alog'); if (l) l.innerHTML = R.log.slice(0, 40).map(x => `<li class="${x.side === 1 ? 'foe' : x.side === 2 ? 'sys' : 'me'}">${x.text}</li>`).join('');
+  }
+  function abyssBar() {
+    const el = $('#abyssBar'), R = UI.view === 'abyss' && G.abyss.run, st = R ? R.state : '';
+    const key = st + (R ? R.floor : '');
+    if (el.dataset.st === key) return;
+    el.dataset.st = key;
+    el.hidden = !R || st === 'fight';
+    if (st === 'clear') el.innerHTML = `<button data-aretreat>撤退</button><button class="primary" data-anext>下一層 ▼</button>`;
+    else if (st === 'dead') el.innerHTML = `<button data-aretreat>回地圖</button><button class="primary" data-aprep>再挑戰</button>`;
+    else if (st === 'pick') el.innerHTML = `<div class="apick"><div class="aptitle">🃏 B${R.floor} 開打前：選 1 張卡牌</div><div class="aprow">${pickHtml(R)}</div></div>`;
+    el.classList.toggle('picking', st === 'pick');
+  }
+
   function prepPanel() {
-    const S = G.S, r = B.rival(UI.rival), w = S.world.shops[r.id], spar = !!w.owned, stake = spar ? 0 : G.stake(r), t = B.rivalTeam(r);
+    const S = G.S, r = B.rival(UI.rival), w = S.world.shops[r.id], spar = !!w.owned, rvl = spar ? [] : G.sim.rivalFxList(), t = B.rivalTeam(r);
     const used = new Set(S.team.slots.filter(x => x != null)), full = used.size >= G.TEAM_MAX;
     const slot = i => {
       const cur = S.team.slots[i];
@@ -525,21 +679,23 @@
     // 我方在左邊：畫面上後列在左、前列在右（靠近敵人）
     const grid = [0, 1, 2].map(row => `<div class="g6row">${slot(3 + row)}${slot(row)}</div>`).join('');
     const can = B.canFight(r.id);
-    const why = { money: `現金不夠付賭注 $${stake}`, team: '至少要派 1 隻上場', owned: '已經收購了' }[can];
+    const why = { team: '至少要派 1 隻上場', owned: '已經收購了' }[can];
     const head = spar ? `<section class="card"><h3>${ic('sword')}切磋 ${r.name}（分店）</h3>
         <div class="kv"><span>對手</span><b>Lv${r.lvl}・${t.slots.filter(Boolean).length} 隻</b><span>贏了</span><b class="good">+$${G.sparReward(r)}（日收 10%）</b>
           <span>輸了</span><b>不扣錢</b><span>我的現金</span><b>${money(S.money)}</b></div>`
       : `<section class="card"><h3>${ic('sword')}挑戰 ${r.name}</h3>
-        <div class="kv"><span>對手</span><b>Lv${r.lvl}・${t.slots.filter(Boolean).length} 隻</b><span>對方存款</span><b>$${w.cash}</b>
-          <span>賭注</span><b>$${stake}</b><span>我的現金</span><b class="${S.money < stake ? 'bad' : ''}">${money(S.money)}</b></div>`;
+        <div class="kv"><span>對手</span><b>Lv${r.lvl}・${t.slots.filter(Boolean).length} 隻</b><span>贏了</span><b class="good">直接收購</b>
+          <span>輸了</span><b>不扣錢</b><span>收購後日收</span><b class="good">+$${G.branchIncome(r)}</b></div>
+        ${rvl.length ? `<p class="warn">行銷打擊中：對方全體 ${rvl.join('、')}</p>` : ''}${rewardCard(r, false)}`;
     return `${head}
         <p class="muted">出手順序：我方先，雙方輪流；各自從前列到後列、上到下。單體攻擊打面前最近的，影子系打後列。</p>
         <p class="tipline">直接點左邊戰場上的格子（或格子旁的頭貼鈕），就能從列表挑誰上場。</p></section>
       <section class="card"><h3>出戰隊員（${used.size}/${G.TEAM_MAX}）</h3>
         <div class="g6head"><span>後列</span><span>前列 → 敵人</span></div>${grid}
         <div class="brow"><button data-auto>自動配置</button><button data-clear>清空</button></div></section>
+      ${teamAuraHtml()}
       <section class="card">${why ? `<p class="bad">${why}</p>` : ''}
-        <button class="primary big" data-fight ${can !== 'ok' ? 'disabled' : ''}>${spar ? `開始切磋！（贏 +$${G.sparReward(r)}）` : `開戰！（賭注 $${stake}）`}</button>
+        <button class="primary big" data-fight ${can !== 'ok' ? 'disabled' : ''}>${spar ? `開始切磋！（贏 +$${G.sparReward(r)}）` : '開戰！（贏了就收購）'}</button>
         <button class="big2" data-view="map">返回地圖</button></section>
       <section class="card"><h3>組合技</h3>${comboChart()}</section>`;
   }
@@ -564,6 +720,11 @@
       <div class="brow"><button data-pickpet="">清空這格</button><button data-closemodal>取消</button></div>`);
   }
   function prepScene() {
+    if (UI.view === 'aprep') {
+      const sc = { units: B._build(0, B.ourMembers()), names: true, highlight: [], mystery: true };
+      G.S.team.slots.forEach((id, i) => sc.highlight.push({ side: 0, col: Math.floor(i / 3), row: i % 3, kind: id == null ? 'sel' : 'blue', alpha: 0.4 }));
+      return sc;
+    }
     const S = G.S, pv = B.preview(UI.rival);
     const sc = { units: pv.ours.concat(pv.theirs), names: true, highlight: [] };
     S.team.slots.forEach((id, i) => sc.highlight.push({ side: 0, col: Math.floor(i / 3), row: i % 3, kind: id == null ? 'sel' : 'blue', alpha: 0.4 }));
@@ -596,7 +757,7 @@
       else if (h.shield != null) { text = 'st_shield'; line = `${u.name} 護盾 ${h.shield}${ev.area === 'guardSelf' ? '・嘲諷' : ''}`; }
       else {
         text = '-' + h.dmg; col = h.combo ? '#ff4f9a' : ev.kind === 'bleed' ? '#ff4d4d' : '#ffffff';
-        line = `${u.name} -${h.dmg}${h.absorb ? `（盾擋 ${h.absorb}）` : ''}${h.combo ? `【${h.combo}】` : ''}${h.st ? `・${ST_NAME(h.st)}` : ''}${h.st2 ? `・${ST_NAME(h.st2)}` : ''}${h.reflect ? `・反彈 ${h.reflect}` : ''}${h.ko ? '・倒下' : ''}`;
+        line = `${u.name} -${h.dmg}${h.absorb ? `（盾擋 ${h.absorb}）` : ''}${h.combo ? `【${h.combo}】` : ''}${h.st ? `・${ST_NAME(h.st)}` : ''}${h.st2 ? `・${ST_NAME(h.st2)}` : ''}${h.reflect ? `・反彈 ${h.reflect}` : ''}${h.reflectMiss ? '・閃開反彈' : ''}${h.ko ? '・倒下' : ''}`;
       }
       BP.fx.push({ wx, wy, text, color: col, k: 0 });
       const fx = ev.kind === 'bleed' ? 'bleed' : h.heal != null ? 'heal' : h.shield != null ? 'belly' : h.dodge ? 'miss' : unitAt(ev.side, ev.cell).el;
@@ -607,6 +768,16 @@
   }
   function finishBattle() {
     BP.done = true;
+    if (BP.res.acquired) {   // 第 32 輪：收購成功跳出獲得的地牢卡牌
+      const c = G.cardOf(BP.res.rival.id), f = G.CARD_FX[c.fx];
+      modal(`<div class="mhead"><h2>🃏 獲得地牢卡牌</h2><button class="sm" data-closemodal>關閉</button></div>
+        <p>收購 <b>${BP.res.rival.name}</b>，獲得「<b>${f.name}</b>」（${(f.tag || G.CARD_KIND[f.kind].name)}）！</p>
+        <div class="dgrid one">${cardHtml(c, 'disabled')}</div>
+        <p class="muted">到「南極深淵 → 出戰準備」的收購卡牌選擇要不要帶進地牢。</p>
+        <div class="brow"><button class="primary" data-closemodal>太好了！</button></div>`);
+      toast(`獲得地牢卡牌「${f.name}」`);
+    }
+    if (document.body.classList.contains('mob')) sheetUp('half');   // 第 28 輪：手機打完把結果面板拉上來
     BP.fx = []; BP.bursts = [];
     renderPanel();
   }
@@ -655,13 +826,13 @@
       const w = G.S.world.shops[r.id];
       result = `<section class="card result ${R.win ? 'win' : 'lose'}"><h3>${R.win ? '勝利！' : '落敗……'}</h3>
         <div class="kv"><span>${R.spar ? '切磋獎金' : '金錢'}</span><b class="${R.gain < 0 ? 'bad' : 'good'}">${sgn(R.gain)}</b><span>經驗</span><b>每隻 +${R.xp}</b>
-        ${R.spar ? '' : `<span>對方存款</span><b>$${w.cash}</b>`}<span>我的現金</span><b>${money(G.S.money)}</b></div>
+<span>我的現金</span><b>${money(G.S.money)}</b></div>
         ${R.ups.length ? `<p class="good">升級：${R.ups.join('、')}</p>` : ''}
-        ${R.acquired ? `<p class="good"><b>收購成功！</b>${r.name} 成為分店，每天 +$${G.branchIncome(r)}。</p>` : ''}
+        ${R.acquired ? `<p class="good"><b>收購成功！</b>${r.name} 成為分店，每天 +$${G.branchIncome(r)}。</p>${rewardCard(r, true)}` : ''}
         <div class="brow"><button data-view="map">回地圖</button><button class="primary" data-prep>${w.owned ? '再切磋一次' : '再戰一次'}</button></div></section>`;
     }
     return `<section class="card"><h3>${ic('sword')}我方 vs ${r.name}</h3>
-        <p class="muted">${R.spar ? `切磋（贏 +$${G.sparReward(r)}）` : `賭注 $${R.stake}`}・我方 ${R.start.ours.length} 隻 vs 對手 ${R.start.theirs.length} 隻</p>
+        <p class="muted">${R.spar ? `切磋（贏 +$${G.sparReward(r)}）` : `收購戰（贏了就收購）${R.rfx && G.sim.rivalFxList(R.rfx).length ? `・行銷：對方 ${G.sim.rivalFxList(R.rfx).join('、')}` : ''}`}・我方 ${R.start.ours.length} 隻 vs 對手 ${R.start.theirs.length} 隻</p>
         <p class="muted">播放速度用最上面的 1×／2×／4×，II 暫停。</p><div class="brow"><button data-bskip ${BP.done ? 'disabled' : ''}>跳過</button></div></section>
       ${result}<section class="card"><h3>戰鬥紀錄</h3><ul class="blog" id="blog"></ul></section>`;
   }
@@ -681,6 +852,8 @@
     else if (UI.view === 'mkt') html = mktPanel();
     else if (UI.view === 'mod') html = infoBoardHtml();
     else if (UI.view === 'prep') html = prepPanel();
+    else if (UI.view === 'aprep') html = aprepPanel();
+    else if (UI.view === 'abyss') html = abyssPanel();
     else html = battlePanel();
     $('#tabBody').innerHTML = html;
     // 貓狗改造：主畫面不顯示店面，改放改造操作（第 14 輪：原本的說明看板搬到側欄）
@@ -689,17 +862,27 @@
     $('#stage').classList.toggle('info', info);
     $('#stage').classList.toggle('mkt', UI.view === 'mkt');   // 手機：行銷投放不顯示店面，廣告卡片直接在最上面
     if (info) { const h = modWorkHtml(); if ($('#infoBoard').innerHTML !== h) $('#infoBoard').innerHTML = h; }
-    $('#stage').classList.toggle('battle', UI.view === 'prep' || UI.view === 'battle' || UI.view === 'map');   // 地圖也收起四角（世界地圖邊角有陸地）
+    $('#stage').classList.toggle('battle', UI.view === 'prep' || UI.view === 'battle' || UI.view === 'map' || UI.view === 'aprep' || UI.view === 'abyss');   // 地圖也收起四角（世界地圖邊角有陸地）
     $('#stage').classList.toggle('mapv', UI.view === 'map');
-    const fl = UI.view === 'shop' && UI.tab === 'build';   // 第 20 輪：手機建造分頁——店面懸浮在上方，改裝潢、擺家具都看得到
-    if ($('#stage').classList.contains('float') !== fl) { $('#stage').classList.toggle('float', fl); fitStage(); }
+    // 第 28 輪：手機主畫面常駐上方（取代第 20 輪的建造懸浮）；換畫面就把縮放還原、面板調到合適高度
+    $('#panel').classList.toggle('shopv', shop);
+    if (PZ.view !== UI.view) {
+      const was = PZ.view; PZ.view = UI.view; pzReset(PZ_DEF[UI.view]);
+      if (['map', 'prep', 'aprep'].includes(UI.view)) sheetUp('half');
+      if ((UI.view === 'battle' || UI.view === 'abyss') && was) setSheet('min');
+      requestAnimationFrame(fitStage);
+    }
     placebar();
-    if ((UI.view === 'map') !== layoutMap) { layoutMap = UI.view === 'map'; fitStage(); }   // 世界地圖用不同的縮放（撐滿）
+    if ((UI.view === 'map' || UI.view === 'abyss') !== layoutMap) { layoutMap = UI.view === 'map' || UI.view === 'abyss'; fitStage(); }   // 世界地圖用不同的縮放（撐滿）
     dynUpdate();
     if (UI.view === 'battle') updBattleLog();
+    if (UI.view === 'abyss') updAbyss();
+    abyssBar();
+    deckTip();
   }
   function dynUpdate() {
     corners();
+    if (UI.view === 'abyss') updAbyss();
     if (UI.view !== 'shop') return;
     if (UI.pend && UI.tool) { pend(UI.pend.x, UI.pend.y); placebar(); }   // 預覽格子上有人走過、錢變了：即時更新能不能放
     if (UI.tab === 'shop') updShop();
@@ -762,6 +945,7 @@
   }
   function setView(v) {
     if (UI.view === 'battle' && BP && !BP.done) skipBattle();
+    if (UI.view === 'abyss' && v !== 'abyss') { G.abyss.end(); save(); }
     UI.view = v;
     if (v !== 'shop') setTool(null);
     renderPanel();
@@ -783,8 +967,9 @@
       UI.noSave = false; G.sim.newGame(d.faction, nm); setBrand(); closeModal(); UI.speed = 1; UI.view = 'shop'; UI.tab = 'shop'; UI.sel = null; UI.rival = null; BP = null; setTool(null); renderPanel(); save(); return; }
     if (d.view) { if (tutLocked(d.view)) return; setView(d.view); return; }
     if (d.zoom) {
-      const z = Math.min(3, Math.max(0, (G.settings.zoomLv || 0) + +d.zoom));
-      G.settings.zoomLv = z; saveSettings(); fitStage(); toast(z ? `畫面放大 ${z} 級（左右滑動看全店）` : '畫面恢復原尺寸'); return;
+      // 第 28 輪：放大縮小以畫面中心為準（也可以雙指縮放、雙擊放大）
+      if (+d.zoom === 0) { pzReset(); fitStage(); return; }
+      pzZoom(PZ.s * (+d.zoom > 0 ? 1.5 : 1 / 1.5), PZ.W / 2, PZ.H / 2); return;
     }
     if ('fold' in d) { G.settings.stageFold = !G.settings.stageFold; saveSettings(); applyCg(); return; }
     if ('cgtog' in d) { G.settings.cgOpen = !G.settings.cgOpen; saveSettings(); applyCg(); return; }
@@ -797,7 +982,7 @@
     if ('impok' in d) { importApply(); return; }
     if (d.tab && tutLocked(d.tab)) return;
     if (d.tab === 'build' && G.S.tut === 2) { G.sim.setTut(3); save(); }
-    if (d.tab) { UI.tab = d.tab; if (d.tab !== 'build') setTool(null); fireArm = null; resetArm = false; renderPanel(); return; }
+    if (d.tab) { if (UI.tab === d.tab || (G.settings.sheet || 'min') === 'min') sheetUp('half'); UI.tab = d.tab; if (d.tab !== 'build') setTool(null); fireArm = null; resetArm = false; renderPanel(); return; }
     if (d.speed != null) { UI.speed = +d.speed; hud(); return; }
     if (d.fstyle != null) { UI.fstyle = d.fstyle; if (UI.tool && UI.tool !== 'remove') setTool(null); renderPanel(); return; }
     if (d.deco) { const [k, v] = d.deco.split(':'); const r = G.sim.setDeco(k, v); if (r === 'ok') { save(); toast(k === 'reset' ? `恢復預設 -$${G.DECO_RESET}` : `${G.DECO[k].name}換好了 -$${G.DECO[k].cost}`); } else if (r !== 'same') toast(r === 'build' ? '要先進入建構模式' : MSG[r] || r); renderPanel(); return; }
@@ -830,12 +1015,30 @@
     }
     // 地圖／戰鬥
     if (d.rival) { UI.rival = d.rival; renderPanel(); return; }
+    if ('aprep' in d) { G.abyss.end(); if (!G.S.team.slots.some(x => x != null)) B.autoTeam(); UI.view = 'aprep'; renderPanel(); return; }
+    if ('adive' in d) { if (G.abyss.start() !== 'ok') { toast(MSG.team); return; } UI.view = 'abyss'; abyssSt = G.abyss.run.state; renderPanel(); return; }
+    if ('anext' in d) { G.abyss.next(); abyssSt = G.abyss.run && G.abyss.run.state; save(); renderPanel(); return; }
+    if (d.apick) { G.abyss.pick(d.apick); abyssSt = G.abyss.run && G.abyss.run.state; renderPanel(); return; }
+    if ('deckclear' in d) { G.S.abyss = G.S.abyss || { best: 0, runs: 0 }; G.S.abyss.deck = []; save(); toast('已清空帶進地牢的卡牌'); renderPanel(); return; }
+    if (d.acard) { const r = G.abyss.toggleCard(d.acard); if (r !== 'ok') toast(`最多帶 ${G.DECK_MAX} 張，先取消一張`); save(); renderPanel(); return; }
+    if ('secret' in d) {
+      const inp = $('#secretCode'), r = G.sim.secret(inp ? inp.value : '');
+      if (r !== 'ok') { toast('密碼不對'); return; }
+      save(); closeModal(); UI.view = 'shop'; UI.tab = 'hire'; renderPanel(); toast('🔮 神秘模式啟動！現金 +$1,000,000，招募區來了 5 位傳奇員工');
+      return;
+    }
+    if ('aretreat' in d) { const R = G.abyss.run; if (R && R.earned) toast(`撤退！這趟共賺 $${R.earned}`); G.abyss.end(); UI.rival = 'abyss'; save(); setView('map'); return; }
     if ('prep' in d) { if (!G.S.team.slots.some(x => x != null)) B.autoTeam(); UI.view = 'prep'; BP = null; renderPanel(); return; }
     if ('auto' in d) { B.autoTeam(); renderPanel(); save(); return; }
     if ('clear' in d) { G.S.team.slots = B.emptySlots(); renderPanel(); return; }
     if ('fight' in d) { startBattle(); return; }
     if (d.pick != null) { pickModal(+d.pick); return; }
     if (d.pickpet != null) { if (setSlot(UI.pickCell, d.pickpet === '' ? null : +d.pickpet)) { closeModal(); renderPanel(); save(); } return; }
+    if (d.aura != null) {
+      const a = d.aura || null, r = G.sim.changeAura(UI.modPet, a);
+      if (r === 'ok') { toast(a ? `裝上「${G.AURAS[a].name}」！` : '拿掉光環了'); save(); } else toast(MSG[r] || r);
+      renderPanel(); return;
+    }
     if (d.trait != null) {
       const p = modPetObj(), t = d.trait || null, cost = G.MOD.trait, nm = t ? G.TRAITS[t].name : '無特性';
       const nw = G.sim.wageOf(p.stats, t);
@@ -905,8 +1108,8 @@
   function tileOf(e) { const w = D.toWorld(e.clientX, e.clientY); return { x: Math.round(w.x), y: Math.round(w.y) }; }
   function onCanvasClick(e) {
     if (!G.S || modalOpen) return;
-    if (UI.view === 'map') { const r = D.pickRivalAt(e.clientX, e.clientY); if (r) { UI.rival = r.id; renderPanel(); } return; }
-    if (UI.view === 'prep') { const c = D.pickCellAt(e.clientX, e.clientY); if (c >= 0) pickModal(c); return; }
+    if (UI.view === 'map') { if (D.pickAbyssAt(e.clientX, e.clientY)) { UI.rival = 'abyss'; renderPanel(); return; } const r = D.pickRivalAt(e.clientX, e.clientY); if (r) { UI.rival = r.id; renderPanel(); } return; }
+    if (UI.view === 'prep' || UI.view === 'aprep') { const c = D.pickCellAt(e.clientX, e.clientY); if (c >= 0) pickModal(c); return; }
     if (UI.view === 'mkt') return;
     if (UI.view !== 'shop') return;
     const t = tileOf(e);
@@ -942,16 +1145,129 @@
   function fitStage() {
     const st = $('#stage'), mobile = window.innerWidth <= 820;
     st.classList.toggle('mobile', mobile);
-    // 手機：四角數據搬到畫面下方；桌機：放回畫面四角
+    document.body.classList.toggle('mob', mobile);
+    // 手機：四角數據搬到下方面板裡；桌機：放回畫面四角
     const home = mobile ? $('#cgrid') : $('#board');
     ['cTL', 'cTR', 'cBL', 'cBR'].forEach(id => { const el = $('#' + id); if (el.parentNode !== home) home.appendChild(el); });
-    const fill = UI.view === 'map' && !mobile;   // 第 16 輪：桌機世界地圖撐滿
-    const r = D.layout(st.clientWidth - (fill ? 16 : 8), st.clientHeight - (fill ? 16 : 8), mobile, mobile ? G.settings.zoomLv || 0 : 0, fill);
+    const cgHome = mobile ? $('#pscroll') : st;   // 第 28 輪：經營數據開關搬進面板，不佔主畫面
+    ['.cgtog', '#cgrid'].forEach(q => { const el = $(q); if (el.parentNode !== cgHome) cgHome.insertBefore(el, mobile ? $('#tabBody') : $('#placebar')); });
     const bd = $('#board');
-    bd.style.width = r.cssW + 'px'; bd.style.height = r.cssH + 'px';
-    bd.style.setProperty('--u', r.unit + 'px');
-    if (mobile) { const sc = $('#boardScroll'); sc.scrollLeft = (sc.scrollWidth - sc.clientWidth) / 2; }
+    if (mobile) {
+      const sc = $('#boardScroll');
+      if (!sc.clientWidth || !sc.clientHeight) return;
+      const want = PZ.want; if (want) PZ.tier = pzTier(want);
+      const r = D.layout(sc.clientWidth - 6, sc.clientHeight - 6, true, PZ.tier, false);
+      bd.style.width = r.cssW + 'px'; bd.style.height = r.cssH + 'px';
+      bd.style.setProperty('--u', r.unit + 'px');
+      PZ.bw = r.cssW; PZ.bh = r.cssH; PZ.W = sc.clientWidth; PZ.H = sc.clientHeight;
+      if (want) {   // 換畫面時的預設放大（置中）：店面、戰鬥一打開就是大畫面
+        PZ.want = 0; PZ.s = Math.max(1, Math.min(want, PZ.H / PZ.bh));
+        PZ.x = (PZ.W - PZ.bw * PZ.s) / 2; PZ.y = (PZ.H - PZ.bh * PZ.s) / 2;
+      }
+      pzApply();
+    } else {
+      bd.style.transform = '';
+      const fill = UI.view === 'map' || UI.view === 'abyss';   // 第 27 輪：深淵也撐滿   // 第 16 輪：桌機世界地圖撐滿
+      const r = D.layout(st.clientWidth - (fill ? 16 : 8), st.clientHeight - (fill ? 16 : 8), false, 0, fill);
+      bd.style.width = r.cssW + 'px'; bd.style.height = r.cssH + 'px';
+      bd.style.setProperty('--u', r.unit + 'px');
+    }
     setStH();
+  }
+
+  // ---------------- 第 28 輪：手機主畫面——雙指縮放、單指拖曳 ----------------
+  const PZ = { s: 1, x: 0, y: 0, bw: 0, bh: 0, W: 0, H: 0, tier: 1, view: null, pts: new Map(), moved: 0, pinch: null, resT: null };
+  const PZ_MAX = 4;
+  function pzApply() {
+    const w = PZ.bw * PZ.s, h = PZ.bh * PZ.s;
+    PZ.x = w <= PZ.W ? (PZ.W - w) / 2 : Math.min(0, Math.max(PZ.W - w, PZ.x));
+    PZ.y = h <= PZ.H ? (PZ.H - h) / 2 : Math.min(0, Math.max(PZ.H - h, PZ.y));
+    $('#board').style.transform = `translate(${PZ.x.toFixed(1)}px,${PZ.y.toFixed(1)}px) scale(${PZ.s.toFixed(3)})`;
+    const z0 = $('.zoombtns .z0'); if (z0) z0.hidden = PZ.s <= 1.01;
+  }
+  function pzZoom(ns, px, py) {
+    ns = Math.min(PZ_MAX, Math.max(1, ns));
+    const lx = (px - PZ.x) / PZ.s, ly = (py - PZ.y) / PZ.s;
+    PZ.s = ns; PZ.x = px - lx * ns; PZ.y = py - ly * ns;
+    pzApply();
+    clearTimeout(PZ.resT);
+    PZ.resT = setTimeout(() => { const t = pzTier(PZ.s); if (t !== PZ.tier) { PZ.tier = t; fitStage(); } }, 250);   // 放大後提高畫布解析度
+  }
+  const pzTier = s => (s > 2.4 ? 3 : s > 1.4 ? 2 : 1);
+  const PZ_DEF = { shop: 1.5, prep: 1.3, battle: 1.3, aprep: 1.3, abyss: 1.2 };
+  function pzReset(def) { PZ.s = 1; PZ.tier = 1; PZ.x = PZ.y = 0; PZ.want = def || 0; }
+  function pzLocal(e) { const r = $('#boardScroll').getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; }
+  function pzBind() {
+    const sc = $('#boardScroll'), mob = () => $('#stage').classList.contains('mobile');
+    sc.addEventListener('pointerdown', e => {
+      if (!mob()) return;
+      if (!PZ.pts.size) PZ.moved = 0;
+      PZ.pts.set(e.pointerId, pzLocal(e));
+      if (PZ.pts.size === 2) {
+        const [a, b] = [...PZ.pts.values()];
+        PZ.pinch = { d: Math.hypot(a[0] - b[0], a[1] - b[1]) || 1, s: PZ.s };
+        PZ.moved = 99;
+      }
+    });
+    sc.addEventListener('pointermove', e => {
+      if (!mob() || !PZ.pts.has(e.pointerId)) return;
+      const prev = PZ.pts.get(e.pointerId), cur = pzLocal(e);
+      PZ.pts.set(e.pointerId, cur);
+      if (PZ.pts.size >= 2 && PZ.pinch) {
+        const [a, b] = [...PZ.pts.values()];
+        const d = Math.hypot(a[0] - b[0], a[1] - b[1]), mx = (a[0] + b[0]) / 2, my = (a[1] + b[1]) / 2;
+        // 先跟著中點平移，再以中點縮放
+        PZ.x += (cur[0] - prev[0]) / 2; PZ.y += (cur[1] - prev[1]) / 2;
+        pzZoom(PZ.pinch.s * d / PZ.pinch.d, mx, my);
+      } else if (PZ.pts.size === 1) {
+        PZ.moved += Math.abs(cur[0] - prev[0]) + Math.abs(cur[1] - prev[1]);
+        if (PZ.moved > 8 && PZ.s > 1.01) { PZ.x += cur[0] - prev[0]; PZ.y += cur[1] - prev[1]; pzApply(); }
+      }
+    });
+    const up = e => { PZ.pts.delete(e.pointerId); if (PZ.pts.size < 2) PZ.pinch = null; };
+    sc.addEventListener('pointerup', up); sc.addEventListener('pointercancel', up);
+    // 拖曳／雙指之後的 click 不算點擊（避免誤放家具、誤選）
+    sc.addEventListener('click', e => { if (mob() && PZ.moved > 8) { e.stopPropagation(); e.preventDefault(); } }, true);
+    sc.addEventListener('wheel', e => { if (!mob()) return; e.preventDefault(); const [x, y] = pzLocal(e); pzZoom(PZ.s * (e.deltaY < 0 ? 1.15 : 1 / 1.15), x, y); }, { passive: false });
+    // 雙擊：放大／還原
+    let lastTap = 0;
+    sc.addEventListener('pointerup', e => {
+      if (!mob() || PZ.moved > 8 || e.pointerType !== 'touch') return;
+      const now = performance.now();
+      if (now - lastTap < 300 && !(UI.view === 'shop' && UI.tool)) { const [x, y] = pzLocal(e); if (PZ.s > 1.01) { pzReset(); fitStage(); } else pzZoom(2, x, y); lastTap = 0; }
+      else lastTap = now;
+    });
+  }
+
+  // ---------------- 第 28 輪：手機下方面板（拉動調整高度：小／中／大） ----------------
+  const SHEETS = ['min', 'half', 'full'];
+  function sheetH(k) {
+    const vh = window.innerHeight, hud = $('.hud').offsetHeight;
+    return k === 'min' ? 132 : k === 'full' ? Math.round((vh - hud) * 0.82) : Math.round((vh - hud) * 0.46);
+  }
+  function setSheet(k, px) {
+    if (k) { G.settings.sheet = k; saveSettings(); }
+    const cur = G.settings.sheet || 'min';
+    document.documentElement.style.setProperty('--sheetH', (px != null ? px : sheetH(cur)) + 'px');
+    const lb = $('#sheetLbl'); if (lb) lb.textContent = cur === 'full' ? '▼ 收起面板' : cur === 'half' ? '▲ 展開　▼ 收小' : '▲ 拉起面板';
+    if (px == null) requestAnimationFrame(fitStage);
+  }
+  const sheetUp = k => { if (SHEETS.indexOf(G.settings.sheet || 'min') < SHEETS.indexOf(k)) setSheet(k); };
+  function sheetBind() {
+    const bar = $('.sheetbar'); let st = null;
+    bar.addEventListener('pointerdown', e => { st = { y: e.clientY, h: $('#panel').offsetHeight, moved: 0 }; bar.setPointerCapture(e.pointerId); });
+    bar.addEventListener('pointermove', e => {
+      if (!st) return;
+      st.moved = Math.max(st.moved, Math.abs(e.clientY - st.y));
+      if (st.moved > 6) setSheet(null, Math.max(sheetH('min'), Math.min(sheetH('full'), st.h - (e.clientY - st.y))));
+    });
+    bar.addEventListener('pointerup', e => {
+      if (!st) return;
+      const h = st.h - (e.clientY - st.y), moved = st.moved; st = null;
+      if (moved <= 6) { const i = SHEETS.indexOf(G.settings.sheet || 'min'); setSheet(SHEETS[(i + 1) % 3]); return; }
+      setSheet(SHEETS.slice().sort((a, b) => Math.abs(sheetH(a) - h) - Math.abs(sheetH(b) - h))[0]);
+    });
+    bar.addEventListener('pointercancel', () => { st = null; setSheet(); });
   }
   let stH = -1;
   function setStH() {   // 手機懸浮店面的高度：分頁列黏在它下面
@@ -960,7 +1276,7 @@
   }
 
   // ---------------- 主迴圈 ----------------
-  let last = performance.now(), dynT = 0, saveT = 0;
+  let last = performance.now(), dynT = 0, saveT = 0, abyssSt = null;
   function frame(now) {
     const dt = Math.min(0.1, (now - last) / 1000); last = now;
     if (G.S && !modalOpen) {
@@ -970,7 +1286,12 @@
     if (G.S) {
       if (UI.view === 'shop' || UI.view === 'mkt') D.render(now);
       else if (UI.view === 'map') D.renderMap(now, UI.rival);
-      else if (UI.view === 'prep') D.renderBattle(now, prepScene());
+      else if (UI.view === 'prep' || UI.view === 'aprep') D.renderBattle(now, prepScene());
+      else if (UI.view === 'abyss') {
+        if (G.abyss.run) { G.abyss.step(Math.min(0.1, dt) * UI.speed); D.renderAbyss(now, G.abyss.run); }
+        const st = G.abyss.run && G.abyss.run.state;
+        if (st !== abyssSt) { abyssSt = st; renderPanel(); save(); }   // 清空／全滅：更新側欄＋主畫面按鈕、存檔（獎金已入帳）
+      }
       else if (BP) { stepBattle(dt); D.renderBattle(now, battleScene()); }
     }
     hud(); cam(dt);
@@ -996,7 +1317,9 @@
     cv.addEventListener('click', onCanvasClick); // 用 click：手機滑動畫面時不會誤觸
     cv.addEventListener('pointermove', onCanvasMove);
     cv.addEventListener('pointerleave', e => { if (UI.tool && !UI.pend && e.pointerType !== 'touch') D.hover = null; });   // 觸控：手指離開不清掉預覽
-    window.addEventListener('resize', fitStage);
+    window.addEventListener('resize', () => { setSheet(); fitStage(); });
+    pzBind(); sheetBind(); setSheet();
+    if (window.ResizeObserver) { let t = null; new ResizeObserver(() => { clearTimeout(t); t = setTimeout(fitStage, 60); }).observe($('#boardScroll')); }
     document.addEventListener('keydown', e => {
       if (['SELECT', 'TEXTAREA', 'INPUT'].includes(e.target.tagName) && e.target.id !== 'rename') return;
       if (e.target.id === 'rename') { if (e.key === 'Enter') { const b = document.querySelector('[data-rename]'); if (b) b.click(); } return; }
