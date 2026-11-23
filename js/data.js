@@ -31,7 +31,7 @@ window.G = window.G || {};
   G.OWNER_MAX = 8;
   G.shopTitle = S => (S && S.owner ? `${S.owner} 的吸貓擼狗店` : '喵汪星人吸貓擼狗店');
   G.DONATE_URL = 'https://www.paypal.com/paypalme/doge9687';
-  G.OTHER_GAMES = '<div class="ogames"><div class="oglabel">📮 作者聯絡信箱</div><div class="oglist"><a class="oglink" href="mailto:tamashirip@gmail.com">tamashirip@gmail.com</a></div><p class="muted" style="margin:6px 0 0;font-size:13px">如果有遊戲改良建議也可以寫信聯絡作者各類建議～愛您 感謝大力支持</p></div><div class="ogames"><div class="oglabel">🎮 作者其他遊戲</div><div class="oglist"><a class="oglink" href="https://meowoof-knights.vercel.app" target="_blank" rel="noopener noreferrer">🛡️ 貓狗裝盔甲</a></div></div>';   // 貓狗1保留聯絡信箱與作者遊戲
+  G.AUTHOR_CONTACT = '<div class="ogames"><div class="oglabel">📮 作者聯絡信箱</div><div class="oglist"><a class="oglink" href="mailto:tamashirip@gmail.com">tamashirip@gmail.com</a></div><p class="muted" style="margin:6px 0 0;font-size:13px">如果有遊戲改良建議也可以寫信聯絡作者各類建議～愛您 感謝大力支持</p></div>';   // 貓狗店 1 的作者區只提供聯絡資訊
   G.BASE_PRICE = 25;     // 一組客人基本消費
   G.PATIENCE = 45;       // 客人耐心（秒）
   G.TIRED = 100;         // 疲勞到這裡就要去休息
