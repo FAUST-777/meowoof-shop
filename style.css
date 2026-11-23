@@ -453,7 +453,7 @@ table.fin small { color: var(--muted); margin-left: 2px; }
 
 @media (max-width: 820px) {
   #app { height: 100vh; height: 100dvh; min-height: 0; overflow: hidden; }
-  .hud { flex-wrap: wrap; gap: 4px 6px; padding: 4px 6px; padding-top: max(4px, env(safe-area-inset-top)); }
+  .hud { flex-wrap: wrap; gap: 4px 6px; padding: 4px 6px; padding-top: calc(max(4px, env(safe-area-inset-top, 0px)) + 8px); }
   .brand { display: none; }
   .hstats { flex: 1 1 auto; gap: 8px; min-width: 0; font-size: 12px; }
   .hstat b { font-size: 13px; }
