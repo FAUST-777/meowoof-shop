@@ -1,5 +1,6 @@
-// English text for MeowWoof Petting Shop 2. § marks a variable in a source message.
-window.MeowEnglish = {
+// 喵汪星人吸貓擼狗店語系字典。§ 為原文中的動態欄位。
+window.MeowLocales = window.MeowLocales || {};
+window.MeowLocales["en"] = {
   "$§/天": "$§0§/day",
   "+$§（日收 10%）": "+$§0§ (10% daily income)",
   "+§／次": "+§0§/time",
@@ -450,6 +451,7 @@ window.MeowEnglish = {
   "奶油": "Cream",
   "奶茶": "milk tea",
   "好望角企鵝喵": "Cape Penguin Meow",
+  "如果有遊戲改良建議也可以寫信聯絡作者各類建議～愛您 感謝大力支持": "Have a suggestion for the game? Email the creator. Thank you for your support!",
   "威基基衝浪貓": "Waikiki Surf Cat",
   "存檔": "Save Data",
   "存檔代碼已複製，貼到另一台裝置的": "Archive code has been copied and pasted to another device",
@@ -1346,6 +1348,7 @@ window.MeowEnglish = {
   "貓狗改造": "Pet Lab",
   "貓狗改造所": "Pet Lab",
   "貓狗照樣拿經驗": "Cats and dogs still gain experience",
+  "貓狗裝盔甲": "MeowWoof Armor Up",
   "貓狗都能吃，休息第一站": "Cats and dogs can eat it, the first stop for rest",
   "貓狗都能聘。客人耐心": "Both cats and dogs can be hired. Guests are patient",
   "貓狗都能聘。客人耐心 +20%，但貓跳台和狗狗睡墊都要準備。": "Both cats and dogs can be hired. Guest patience +20%, but cat jumping platform and dog sleeping pad must be prepared.",
@@ -1593,8 +1596,10 @@ window.MeowEnglish = {
   "👀 跟著客人：§": "👀 Follow the guest: §0§",
   "💢 悲憤之力：暴擊傷害 ×§": "💢 The power of grief and anger: critical damage ×§0§",
   "💥 § 殉爆§": "💥 §0§ died §1§",
+  "📮 作者聯絡信箱": "📮 Contact the creator",
   "🔮 神秘模式啟動！現金 +$1,000,000，招募區來了 5 位傳奇員工": "🔮 Mystery mode activated! Cash +$1,000,000, 5 legendary employees came to the recruitment area",
   "🔰 新店試營運": "🔰 New store trial operation",
   "🚀 星際貨運": "🚀 Star Freight",
+  "🛡️ 貓狗裝盔甲": "🛡️ MeowWoof Armor Up",
   "🧟 殭屍之王": "🧟 Zombie King"
 };
