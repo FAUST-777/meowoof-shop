@@ -1,4 +1,4 @@
-// 貓狗1多語系：繁體中文／日本語／한국어
+// 貓狗店 2 語言選單與介面翻譯
 (function () {
   'use strict';
   const STORE = 'meowoof_lang';
@@ -92,57 +92,130 @@
       '語言':'언어','請選擇語言':'언어 선택','載入中…':'불러오는 중…','已儲存':'저장되었습니다','錢不夠':'돈이 부족합니다'
     }
   };
+  const locales = ['zh-Hant', 'zh-Hans', 'ja', 'en', 'ko'];
   let lang = localStorage.getItem(STORE) || 'zh-Hant';
-  if (!['zh-Hant','zh-Hans','ja','en','ko'].includes(lang)) lang = 'zh-Hant';
-  const originals = new WeakMap();
+  if (!locales.includes(lang)) lang = 'zh-Hant';
+  const originalText = new WeakMap();
+  const originalAttrs = new WeakMap();
+  const attrs = ['title', 'placeholder', 'aria-label', 'alt'];
   const rx = {
     ja: [[/第 (\d+) 天/g,'$1日目'],[/員工 (\d+) 隻/g,'スタッフ $1匹'],[/客人/g,'お客'],[/收購/g,'買収'],[/等待/g,'待機'],[/排隊/g,'行列']],
     ko: [[/第 (\d+) 天/g,'$1일차'],[/員工 (\d+) 隻/g,'직원 $1마리'],[/客人/g,'손님'],[/收購/g,'인수'],[/等待/g,'대기'],[/排隊/g,'줄서기']]
   };
-  function translateText(s, target) {
-    if (target === 'zh-Hant') return s;
-    const d = maps[target] || {};
-    const lead=s.match(/^\s*/)[0], tail=s.match(/\s*$/)[0], core=s.trim();
-    let out=d[core] || core;
-    (rx[target]||[]).forEach(([a,b])=>{ out=out.replace(a,b); });
-    return lead+out+tail;
-  }
-  function walk(root) {
-    if (!root || root.nodeType !== 1) return;
-    const sel = root.id === 'langSelect' ? root : root.querySelector && root.querySelector('#langSelect');
-    if (sel) sel.value=lang;
-    const walker=document.createTreeWalker(root,NodeFilter.SHOW_TEXT);
-    let n;
-    while((n=walker.nextNode())){
-      if(n.parentElement && /^(SCRIPT|STYLE|OPTION)$/.test(n.parentElement.tagName)) continue;
-      if(!originals.has(n)) originals.set(n,n.nodeValue);
-      n.nodeValue=translateText(originals.get(n),lang);
+  const han = /\p{Script=Han}/u;
+  const english = Object.assign(Object.create(null), maps.en, window.MeowEnglish);
+  const escape = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const patterns = Object.entries(english).filter(([key]) => key.includes('§')).map(([key, value]) => {
+    const parts = key.split('§');
+    return { key, value, anchor: parts.reduce((best, part) => part.length > best.length ? part : best, ''),
+      re: new RegExp('^' + parts.map(escape).join('(.*?)') + '$') };
+  }).sort((a, b) => b.key.replace(/§/g, '').length - a.key.replace(/§/g, '').length);
+  const enCache = new Map();
+
+  function toEnglish(core) {
+    if (!han.test(core)) return core;
+    if (Object.hasOwn(english, core)) return english[core];
+    if (enCache.has(core)) return enCache.get(core);
+    let out;
+    for (const { anchor, re, value } of patterns) {
+      if (!core.includes(anchor)) continue;
+      const match = re.exec(core);
+      if (!match) continue;
+      out = value.replace(/§(\d+)§/g, (_, index) => toEnglish(match[Number(index) + 1]));
+      break;
     }
-    root.querySelectorAll && root.querySelectorAll('[title],[placeholder],[aria-label]').forEach(el=>{
-      ['title','placeholder','aria-label'].forEach(a=>{
-        if(!el.hasAttribute(a)) return;
-        const key={title:'i18nTitle',placeholder:'i18nPlaceholder','aria-label':'i18nAriaLabel'}[a];
-        if(!el.dataset[key]) el.dataset[key]=el.getAttribute(a);
-        el.setAttribute(a,translateText(el.dataset[key],lang));
+    if (out === undefined && core.startsWith('：')) {
+      out = ': ' + toEnglish(core.slice(1).trim());
+    }
+    if (out === undefined) {
+      // Some renderers concatenate battle events or put emphasis inside a sentence.
+      out = core.replace(/[\p{Script=Han}]+(?:[，。！？、：／（）][\p{Script=Han}]+)*/gu, run => {
+        if (Object.hasOwn(english, run)) return english[run];
+        return run.replace(/\p{Script=Han}+/gu, part => Object.hasOwn(english, part) ? english[part] : part);
       });
-    });
+    }
+    if (enCache.size >= 1000) enCache.clear();
+    enCache.set(core, out);
+    return out;
   }
-  let busy=false;
-  function apply(){
-    if(busy)return; busy=true;
-    document.documentElement.lang=lang;
+  function translateText(text, target = lang) {
+    if (target === 'zh-Hant' || typeof text !== 'string' || !text.trim()) return text;
+    const lead = text.match(/^\s*/)[0], tail = text.match(/\s*$/)[0];
+    const core = text.trim().replace(/\s+/g, ' ');
+    let out = target === 'en' ? toEnglish(core) : maps[target]?.[core] ?? core;
+    for (const [pattern, value] of rx[target] || []) out = out.replace(pattern, value);
+    return lead + out + tail;
+  }
+
+  function updateText(node) {
+    if (!node.parentElement || node.parentElement.closest('script,style,#langSelect,textarea,[data-i18n-ignore]')) return;
+    const last = originalText.get(node);
+    const source = last && node.data === last.display ? last.source : node.data;
+    if (!han.test(source)) return;
+    const display = translateText(source);
+    originalText.set(node, { source, display });
+    if (node.data !== display) node.data = display;
+  }
+  function updateAttr(el, attr) {
+    if (el.closest('[data-i18n-ignore]')) return;
+    const value = el.getAttribute(attr);
+    if (value === null) { originalAttrs.get(el)?.delete(attr); return; }
+    const memo = originalAttrs.get(el) || new Map();
+    const last = memo.get(attr);
+    const source = last && value === last.display ? last.source : value;
+    if (!han.test(source)) { memo.delete(attr); return; }
+    const display = translateText(source);
+    memo.set(attr, { source, display });
+    originalAttrs.set(el, memo);
+    if (display !== value) el.setAttribute(attr, display);
+  }
+  const attrSelector = attrs.map(a => '[' + a + ']').join(',');
+  function walk(root) {
+    if (root.nodeType === Node.TEXT_NODE) { updateText(root); return; }
+    if (root.nodeType !== Node.ELEMENT_NODE) return;
+    if (root.matches('#langSelect')) root.value = lang;
+    for (const select of root.querySelectorAll('#langSelect')) select.value = lang;
+    for (const attr of attrs) if (root.hasAttribute(attr)) updateAttr(root, attr);
+    for (const el of root.querySelectorAll(attrSelector)) {
+      for (const attr of attrs) if (el.hasAttribute(attr)) updateAttr(el, attr);
+    }
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    while (walker.nextNode()) updateText(walker.currentNode);
+  }
+  function shopTitle(owner) {
+    if (!owner) return translateText('喵汪星人吸貓擼狗店');
+    return lang === 'en' ? owner + '’s Petting Shop' : owner + ' 的吸貓擼狗店';
+  }
+  function apply() {
+    document.documentElement.lang = lang;
     walk(document.body);
-    const base=maps[lang]?.['喵汪星人吸貓擼狗店']||'喵汪星人吸貓擼狗店';
-    if(!window.G?.S?.owner) document.title=base;
-    busy=false;
+    document.title = shopTitle(window.G?.S?.owner);
+    const brand = document.querySelector('.brand');
+    if (brand) brand.textContent = document.title;
+    const owner = document.querySelector('#ownerPrev');
+    if (owner) owner.textContent = document.querySelector('#ownerName')?.value.trim() || translateText('店長');
   }
-  function setLang(v){ lang=v; localStorage.setItem(STORE,v); apply(); }
-  document.addEventListener('change',e=>{if(e.target && e.target.id==='langSelect')setLang(e.target.value);});
-  const obs=new MutationObserver(ms=>{
-    if(busy)return;
-    ms.forEach(m=>m.addedNodes.forEach(n=>{if(n.nodeType===1)walk(n);else if(n.nodeType===3&&n.parentElement)walk(n.parentElement);}));
+  function setLang(value) {
+    if (!locales.includes(value)) return;
+    lang = value;
+    localStorage.setItem(STORE, value);
+    apply();
+  }
+  document.addEventListener('change', e => { if (e.target.id === 'langSelect') setLang(e.target.value); });
+  const observer = new MutationObserver(records => {
+    const added = new Set();
+    for (const record of records) {
+      if (record.type === 'characterData') updateText(record.target);
+      else if (record.type === 'attributes') updateAttr(record.target, record.attributeName);
+      else for (const node of record.addedNodes) if (node.isConnected) added.add(node);
+    }
+    for (const node of added) walk(node);
   });
-  function init(){ apply(); obs.observe(document.body,{childList:true,subtree:true}); }
-  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init);else init();
-  window.MeowI18n={setLang,get lang(){return lang;},apply};
+  function init() {
+    apply();
+    observer.observe(document.body, { childList: true, characterData: true, attributes: true, attributeFilter: attrs, subtree: true });
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
+  else init();
+  window.MeowI18n = { setLang, get lang() { return lang; }, apply, t: translateText, shopTitle };
 })();
