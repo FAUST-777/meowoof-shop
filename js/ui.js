@@ -84,17 +84,18 @@
       <textarea id="saveImp" placeholder="或把存檔代碼貼在這裡（MEOWOOF-SAVE1… 開頭）"></textarea>
       <div class="brow"><button data-saveread>讀取代碼</button></div>
       <div id="impCheck" hidden></div>`;
-  function showSettings() {
-    const st = G.settings;
-    modal(`<div class="mhead"><h2>設定</h2><button class="sm" data-closemodal>關閉</button></div>
-      <h3>語言 / Language</h3>
+  const languagePicker = () => `<h3>語言 / Language</h3>
       <label class="langpick settingslang"><span>🌐</span><select id="langSelect" aria-label="語言">
         <option value="zh-Hant">繁體中文</option>
         <option value="zh-Hans">简体中文</option>
         <option value="ja">日本語</option>
         <option value="en">English</option>
         <option value="ko">한국어</option>
-      </select></label>
+      </select></label>`;
+  function showSettings() {
+    const st = G.settings;
+    modal(`<div class="mhead"><h2>設定</h2><button class="sm" data-closemodal>關閉</button></div>
+      ${languagePicker()}
       <h3>音樂</h3>
       <label class="tog"><input type="checkbox" id="bgmOn" ${st.bgmOn !== false ? 'checked' : ''}> 背景音樂</label>
       <div class="vol"><span>音量</span><input type="range" id="bgmVol" min="0" max="100" value="${st.bgmVol}"><b id="bgmVolN">${st.bgmVol}</b></div>
@@ -160,10 +161,17 @@
       $('#board').classList.add('cam');
     }
     if (tip.hidden !== !txt) tip.hidden = !txt;
-    if (txt && tip.textContent !== txt) tip.textContent = txt;
+    if (txt && rendered.get(tip) !== txt) { rendered.set(tip, txt); tip.textContent = txt; }
   }
 
   // ---------------- 開店畫面 ----------------
+  const rendered = new WeakMap();
+  function setHTML(el, html) {
+    if (el && rendered.get(el) !== html) {
+      rendered.set(el, html);
+      el.innerHTML = html;
+    }
+  }
   function modal(html) { $('#modalBody').innerHTML = html; $('#modal').hidden = false; modalOpen = true; }
   function closeModal() { $('#modal').hidden = true; modalOpen = false; }
   const FICON = { meow: 'cat', woof: 'dog', mix: 'paw' };
@@ -173,10 +181,11 @@
       return `<button class="fcard" data-faction="${k}">${ic(FICON[k], 5)}<b>${f.name}</b><small>${f.desc}</small></button>`;
     }).join('');
     modal(`<h2>喵汪星人吸貓擼狗店</h2>
+      ${languagePicker()}
       <p class="lead">貓星人和狗星人降落地球，發現地球人超愛摸毛……<br>先在台北開一間「吸貓擼狗店」，再一路收購全世界的貓狗店！</p>
       <div class="story"><b>故事大綱</b><p>你立志開一家吸貓擼狗店，解決現代社畜的貓狗成癮問題，並且要併購全世界的貓狗店，成為最大財團、逆襲人生！</p></div>
       <h3>店主名字</h3><input id="ownerName" maxlength="${G.OWNER_MAX}" placeholder="輸入你的名字（最多 ${G.OWNER_MAX} 字）">
-      <p class="muted">招牌會掛上「<b id="ownerPrev">店長</b> 的吸貓擼狗店」</p>
+      <p class="muted">招牌會掛上「<b id="ownerPrev" data-i18n-ignore>店長</b> 的吸貓擼狗店」</p>
       <h3>選擇你的陣營</h3><div class="fgrid">${cards}</div>
       <details class="impbox"><summary>已經有存檔？從別的裝置匯入</summary>${saveBox(false)}</details>`);
   }
@@ -185,9 +194,10 @@
   // 舊存檔補取店主名字（第 9 輪之前開的店）
   function askOwner() {
     modal(`<h2>幫你的店取個名字</h2>
+      ${languagePicker()}
       <div class="story"><b>故事大綱</b><p>你立志開一家吸貓擼狗店，解決現代社畜的貓狗成癮問題，並且要併購全世界的貓狗店，成為最大財團、逆襲人生！</p></div>
       <h3>店主名字</h3><input id="ownerName" maxlength="${G.OWNER_MAX}" placeholder="輸入你的名字（最多 ${G.OWNER_MAX} 字）">
-      <p class="muted">招牌會掛上「<b id="ownerPrev">店長</b> 的吸貓擼狗店」</p>
+      <p class="muted">招牌會掛上「<b id="ownerPrev" data-i18n-ignore>店長</b> 的吸貓擼狗店」</p>
       <div class="brow"><button class="primary" data-ownerok>開張！</button></div>`);
   }
   // 手機：四格經營數據可收合（預設收起，讓店面大一點）
@@ -203,7 +213,7 @@
     $('#panel').classList.toggle('cgopen', open);
     fitStage();
   }
-  function setBrand() { const t = G.shopTitle(G.S); $('.brand').textContent = t; document.title = t; }
+  function setBrand() { const t = MeowI18n.shopTitle(G.S?.owner); $('.brand').textContent = t; document.title = t; }
   function hud() {
     const S = G.S; if (!S) return;
     $('#hMoney').textContent = S.money;
@@ -220,7 +230,7 @@
     if (!G.S) return;
     const m = G.sim.metrics(), na = v => (v == null ? '—' : money(v));
     const row = (k, v, cls) => `<div><span>${k}</span><b class="${cls || ''}">${v}</b></div>`;
-    const set = (id, html) => { const el = $('#' + id); if (el && el.innerHTML !== html) el.innerHTML = html; };
+    const set = (id, html) => setHTML($('#' + id), html);
     set('cTL', `<h4>${ic('coin')}金流</h4>${row('現金', money(m.money), m.money < 0 ? 'bad' : '')}${row('今日營收', '+$' + m.income, 'good')}${row('今日戰鬥', sgn(m.battle), m.battle < 0 ? 'bad' : m.battle > 0 ? 'good' : '')}${row('今日支出', money(-m.spent), m.spent > 0 ? 'bad' : '')}${row('預估淨利', money(m.estNet), m.estNet < 0 ? 'bad' : 'good')}`);
     set('cTR', `<h4>${ic('box')}成本</h4>${row('每日薪水', '$' + m.wages)}${row('員工', m.staff + ' / ' + G.MAX_STAFF + ' 隻')}${row('家具資產', '$' + m.furnValue)}${row('累計支出', '$' + m.totalCost)}`);
     set('cBL', `<h4>${ic('chart')}營運</h4>${row('日均賺', na(m.avgOp), m.avgOp < 0 ? 'bad' : 'good')}${row('昨日淨利', na(m.lastNet), m.lastNet < 0 ? 'bad' : '')}${row('平均客單', na(m.avgTicket))}${row('分店日收', '+$' + m.branch, m.branch ? 'good' : '')}`);
@@ -287,11 +297,11 @@
     return '';
   }
   function updShop() {
-    const tm = $('#tutMsg'); if (tm) { const h = tutMsg(); if (tm.innerHTML !== h) tm.innerHTML = h; }
+    setHTML($('#tutMsg'), tutMsg());
     const w = G.sim.warnings(), el = $('#warns');
     if (el) {
       const html = w.length ? w.map(x => `<li>${x}</li>`).join('') : '<li class="ok">一切順利！</li>';
-      if (el.innerHTML !== html) el.innerHTML = html;
+      setHTML(el, html);
     }
   }
   function buildTab() {
@@ -338,7 +348,7 @@
   }
   function updStaff() {
     G.S.pets.forEach(p => {
-      const st = document.querySelector(`[data-st="${p.id}"]`); if (st) { const t = stateText(p); if (st.textContent !== t) st.textContent = t; }
+      const st = document.querySelector(`[data-st="${p.id}"]`); if (st) { const t = stateText(p); if (rendered.get(st) !== t) { rendered.set(st, t); st.textContent = t; } }
       const fb = document.querySelector(`[data-fat="${p.id}"]`);
       if (fb) { const v = Math.min(1, p.fatigue / G.TIRED); fb.style.width = v * 100 + '%'; fb.style.background = v < 0.5 ? '#5ad17a' : v < 0.8 ? '#f2c94c' : '#ff6b6b'; }
     });
@@ -613,7 +623,7 @@
     const deck = G.abyss.deck(), own = G.abyss.cards().length;
     const kinds = Object.keys(G.CARD_KIND).map(k => { const n = deck.filter(id => G.CARD_FX[G.cardOf(id).fx].kind === k).length; return n ? `<i class="k-${k}">${G.CARD_KIND[k].name.slice(0, 2)} ${n}</i>` : ''; }).join('');
     const h = `🃏 帶進地牢的卡牌 <b>${deck.length}/${G.DECK_MAX}</b> 張<button class="sm" data-deckclear ${deck.length ? '' : 'disabled'}>清空卡片</button><small>（擁有 ${own} 張）</small>${kinds}`;
-    if (el.innerHTML !== h) el.innerHTML = h;
+    setHTML(el, h);
   }
   function deckCard() {
     const own = G.abyss.cards(), deck = G.abyss.deck(), lock = G.RIVALS.length - own.length;
@@ -655,8 +665,8 @@
   }
   function updAbyss() {
     const R = G.abyss.run; if (!R) return;
-    const t = $('#ateam'); if (t) t.innerHTML = abyssTeam();
-    const l = $('#alog'); if (l) l.innerHTML = R.log.slice(0, 40).map(x => `<li class="${x.side === 1 ? 'foe' : x.side === 2 ? 'sys' : 'me'}">${x.text}</li>`).join('');
+    setHTML($('#ateam'), abyssTeam());
+    const l = $('#alog'); if (l) setHTML(l, R.log.slice(0, 40).map(x => `<li class="${x.side === 1 ? 'foe' : x.side === 2 ? 'sys' : 'me'}">${x.text}</li>`).join(''));
   }
   function abyssBar() {
     const el = $('#abyssBar'), R = UI.view === 'abyss' && G.abyss.run, st = R ? R.state : '';
@@ -844,7 +854,7 @@
   }
   function updBattleLog() {
     const el = $('#blog'); if (!el || !BP) return;
-    el.innerHTML = BP.log.slice(0, 40).map(l => `<li class="${l.side ? 'foe' : 'me'}">${l.text}</li>`).join('');
+    setHTML(el, BP.log.slice(0, 40).map(l => `<li class="${l.side ? 'foe' : 'me'}">${l.text}</li>`).join(''));
   }
 
   // ---------------- 側欄 ----------------
@@ -867,7 +877,7 @@
     $('#infoBoard').hidden = !info; $('#boardScroll').hidden = info;
     $('#stage').classList.toggle('info', info);
     $('#stage').classList.toggle('mkt', UI.view === 'mkt');   // 手機：行銷投放不顯示店面，廣告卡片直接在最上面
-    if (info) { const h = modWorkHtml(); if ($('#infoBoard').innerHTML !== h) $('#infoBoard').innerHTML = h; }
+    if (info) setHTML($('#infoBoard'), modWorkHtml());
     $('#stage').classList.toggle('battle', UI.view === 'prep' || UI.view === 'battle' || UI.view === 'map' || UI.view === 'aprep' || UI.view === 'abyss');   // 地圖也收起四角（世界地圖邊角有陸地）
     $('#stage').classList.toggle('mapv', UI.view === 'map');
     // 第 28 輪：手機主畫面常駐上方（取代第 20 輪的建造懸浮）；換畫面就把縮放還原、面板調到合適高度
@@ -1312,7 +1322,7 @@
     document.addEventListener('click', onClick);
     document.addEventListener('change', onChange);
     document.addEventListener('input', e => {
-      if (e.target.id === 'ownerName') { const el = $('#ownerPrev'); if (el) el.textContent = e.target.value.trim() || '店長'; return; }
+      if (e.target.id === 'ownerName') { const el = $('#ownerPrev'); if (el) el.textContent = e.target.value.trim() || MeowI18n.t('店長'); return; }
       if (e.target.id !== 'bgmVol') return;
       G.settings.bgmVol = +e.target.value; $('#bgmVolN').textContent = e.target.value; saveSettings();
     });

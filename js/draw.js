@@ -4,6 +4,7 @@
 (function () {
   const G = window.G;
   const D = G.DRAW = {};
+  const trCanvas = value => window.MeowI18n?.t(value) ?? value;
   const HW = 20;                                   // 半格寬（像素）：一格 40×20
   let V = { hw: HW, hh: HW / 2, zu: HW * 1.2, ox: 0, oy: 0 };
   const T = HW * 1.4;                              // 角色尺寸基準
@@ -360,7 +361,7 @@
     const f = G.FACTIONS[S.faction];
     signBoard(true, C / 2, 1.12, 92, 10, '#ffd166');
     signs = [
-      { along: C / 2, z: 1.12, text: S.owner ? `${S.owner}的吸貓擼狗店` : '吸貓擼狗店', size: S.owner ? Math.min(9.5, 9.5 * 7 / (S.owner.length + 6)) : 9.5, color: '#5a3a22', icon: S.faction === 'woof' ? 'dog' : S.faction === 'meow' ? 'cat' : 'paw' },
+      { along: C / 2, z: 1.12, text: '吸貓擼狗店', owner: S.owner, size: S.owner ? Math.min(9.5, 9.5 * 7 / (S.owner.length + 6)) : 9.5, color: '#5a3a22', icon: S.faction === 'woof' ? 'dog' : S.faction === 'meow' ? 'cat' : 'paw' },
       { along: C / 2, z: 0.48, text: f.name + ' 地球分店', size: 6, color: W.id === 'dark' || W.id === 'navy' || W.id === 'green' || W.id === 'brick' ? '#f3ecff' : '#7d6bb5' },
     ];
     // 牆頂
@@ -930,9 +931,11 @@
       vctx.font = `bold ${R(s.size * K)}px ${FONT}`; vctx.textAlign = 'center'; vctx.textBaseline = 'middle';
       vctx.fillStyle = s.color;
       const off = s.icon ? s.size * K * 0.7 : 0;
-      vctx.fillText(s.text, off, K);
+      const label = s.owner ? MeowI18n.shopTitle(s.owner) : trCanvas(s.text);
+      const maxWidth = 100 * K;
+      vctx.fillText(label, off, K, maxWidth);
       if (s.icon) {
-        const ic = iconSprite(s.icon), tw = vctx.measureText(s.text).width;
+        const ic = iconSprite(s.icon), tw = Math.min(maxWidth, vctx.measureText(label).width);
         vctx.drawImage(ic, -tw / 2 + off - ic.width * K * 1.1, -ic.height * K / 2, ic.width * K, ic.height * K);
       }
       vctx.restore();
@@ -941,7 +944,7 @@
       const bw = 150 * K, bh = 16 * K, bx = (AW * K - bw) / 2, by = 5 * K;
       vctx.fillStyle = 'rgba(40,30,70,0.82)'; vctx.fillRect(bx, by, bw, bh);
       vctx.font = `bold ${R(9 * K)}px ${FONT}`; vctx.textAlign = 'center'; vctx.textBaseline = 'middle';
-      vctx.fillStyle = '#ffd36b'; vctx.fillText('建構模式・暫停營業', AW * K / 2, by + bh / 2 + K * 0.5);
+      vctx.fillStyle = '#ffd36b'; vctx.fillText(trCanvas('建構模式・暫停營業'), AW * K / 2, by + bh / 2 + K * 0.5);
     }
   };
 
@@ -1022,7 +1025,7 @@
     vctx.drawImage(buf, 0, 0, AW * K, AH * K);
     vctx.font = `bold ${R(5.2 * K)}px ${FONT}`; vctx.textAlign = 'center'; vctx.textBaseline = 'top';
     vctx.lineJoin = 'round'; vctx.lineWidth = Math.max(2, K * 1.2); vctx.strokeStyle = '#1d1840';
-    labels.forEach(l => { vctx.textAlign = l.align || 'center'; vctx.strokeText(l.text, l.x * K, l.y * K); vctx.fillStyle = l.color; vctx.fillText(l.text, l.x * K, l.y * K); });
+    labels.forEach(l => { vctx.textAlign = l.align || 'center'; vctx.strokeText(trCanvas(l.text), l.x * K, l.y * K); vctx.fillStyle = l.color; vctx.fillText(trCanvas(l.text), l.x * K, l.y * K); });
   };
   D.pickRivalAt = function (clientX, clientY) {
     const r = cv.getBoundingClientRect(), mx = (clientX - r.left) * AW / r.width, my = (clientY - r.top) * AH / r.height;
@@ -1115,7 +1118,7 @@
       list.forEach(({ u, wx, wy }) => {
         V = BVW; const [sx, sy] = P(wx, wy, 0); V = keepV;
         const txt = `${u.name} Lv${u.lvl}`;
-        vctx.strokeText(txt, sx * S2, (sy + 4) * S2); vctx.fillStyle = u.side === 0 ? '#cfe6ff' : '#ffd0d0'; vctx.fillText(txt, sx * S2, (sy + 4) * S2);
+        vctx.strokeText(trCanvas(txt), sx * S2, (sy + 4) * S2); vctx.fillStyle = u.side === 0 ? '#cfe6ff' : '#ffd0d0'; vctx.fillText(trCanvas(txt), sx * S2, (sy + 4) * S2);
       });
     }
     if (sc.mystery) {   // 第 27 輪：南極深淵出戰準備——對面看不到是什麼
@@ -1126,15 +1129,15 @@
     }
     if (sc.banner) {
       vctx.font = `bold ${R(7 * S2)}px ${FONT}`; vctx.textBaseline = 'middle';
-      const w = vctx.measureText(sc.banner).width + 16 * K, x = Math.max(w / 2 + 4 * K, 72 * S2), y = 12 * S2;
+      const w = vctx.measureText(trCanvas(sc.banner)).width + 16 * K, x = Math.max(w / 2 + 4 * K, 72 * S2), y = 12 * S2;
       vctx.fillStyle = 'rgba(29,24,64,.88)'; vctx.fillRect(x - w / 2, y - 7 * S2, w, 14 * S2);
       vctx.strokeStyle = sc.bannerColor || '#ffd34d'; vctx.lineWidth = K; vctx.strokeRect(x - w / 2, y - 7 * S2, w, 14 * S2);
-      vctx.fillStyle = sc.bannerColor || '#ffd34d'; vctx.fillText(sc.banner, x, y + K * 0.5);
+      vctx.fillStyle = sc.bannerColor || '#ffd34d'; vctx.fillText(trCanvas(sc.banner), x, y + K * 0.5);
       if (sc.combo) {   // 組合技
         vctx.font = `bold ${R(5.5 * S2)}px ${FONT}`;
-        const w2 = vctx.measureText(sc.combo).width + 12 * K, y2 = y + 13 * S2;
+        const w2 = vctx.measureText(trCanvas(sc.combo)).width + 12 * K, y2 = y + 13 * S2;
         vctx.fillStyle = '#ff4f9a'; vctx.fillRect(x - w2 / 2, y2 - 5 * S2, w2, 10 * S2);
-        vctx.fillStyle = '#ffffff'; vctx.fillText(sc.combo, x, y2 + K * 0.5);
+        vctx.fillStyle = '#ffffff'; vctx.fillText(trCanvas(sc.combo), x, y2 + K * 0.5);
       }
     }
   };
@@ -1439,16 +1442,16 @@
     list.forEach(u => {
       if (u.hp <= 0) return;
       const [sx, sy] = pos(u);
-      vctx.strokeText(u.name, sx * K, (sy + 2) * K); vctx.fillStyle = u.side === 0 ? '#cfe6ff' : u.boss ? '#ffd34d' : '#ffb0b0'; vctx.fillText(u.name, sx * K, (sy + 2) * K);
+      vctx.strokeText(trCanvas(u.name), sx * K, (sy + 2) * K); vctx.fillStyle = u.side === 0 ? '#cfe6ff' : u.boss ? '#ffd34d' : '#ffb0b0'; vctx.fillText(trCanvas(u.name), sx * K, (sy + 2) * K);
     });
     // 上方橫幅
     const f = run.floor, boss = f % 5 === 0;
     const banner = (txt, y, col, size) => {
       vctx.font = `bold ${R(size * K)}px ${FONT}`; vctx.textBaseline = 'middle';
-      const w = vctx.measureText(txt).width + 14 * K, x = AW * K / 2;
+      const w = vctx.measureText(trCanvas(txt)).width + 14 * K, x = AW * K / 2;
       vctx.fillStyle = 'rgba(11,8,32,.86)'; vctx.fillRect(x - w / 2, y - size * 0.95 * K, w, size * 1.9 * K);
       vctx.strokeStyle = col; vctx.lineWidth = K; vctx.strokeRect(x - w / 2, y - size * 0.95 * K, w, size * 1.9 * K);
-      vctx.fillStyle = col; vctx.fillText(txt, x, y + K * 0.5);
+      vctx.fillStyle = col; vctx.fillText(trCanvas(txt), x, y + K * 0.5);
     };
     banner(`南極深淵 B${f}${boss ? '・Boss' : ''}`, 11 * K, boss ? '#ff6b6b' : '#a9d3ea', 7);
     if (run.combo) banner(run.combo.text, 26 * K, '#ff4f9a', 5.5);
