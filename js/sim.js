@@ -497,7 +497,7 @@
     return o;
   };
   sim.rivalFxList = function (fx) {
-    fx = fx || sim.rivalFx(); const p = v => Math.round(v * 100) + '%', out = [];
+    fx = fx || sim.rivalFx(); const p = v => Math.round(v * 1000) / 10 + '%', out = []; // 第 37 輪：顯示到小數一位（7.5%、12.5%）
     if (fx.hpCut) out.push(`最大 HP -${p(fx.hpCut)}`);
     if (fx.startHp) out.push(`開場 HP 剩 ${p(fx.startHp)}`);
     if (fx.dmgCut) out.push(`傷害 -${p(fx.dmgCut)}`);
