@@ -12,6 +12,7 @@
 - 數值集中在 `js/data.js`。
 - 不用外部圖片素材，角色、家具都用 Canvas 程式繪製。
 - 用無頭瀏覽器（puppeteer）實際載入 `index.html` 驗證，沒有 page error 才算完成。
+- **不用截圖驗證**（用戶 2026-12-01 指定）：更新或上版都不要截圖、不要看截圖比對畫面；驗證只用無頭瀏覽器檢查 page error／console error 與腳本斷言。本檔其他提到截圖、「要看」畫面或部署後像素驗證的步驟，以這條為準。
 
 ## 貓狗1／貓狗2（2026-11-20 起）
 - 貓狗2＝`main`/`dev`，網址見 DEVELOPMENT_LOG 第 25 輪（Vercel 專案 meowoof-shop-2，推 main 自動部署）。
