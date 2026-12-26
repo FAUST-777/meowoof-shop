@@ -1,7 +1,7 @@
 > ## 🎮 [立即遊玩《喵汪星人吸貓擼狗店》](https://meowoof-shop-2.vercel.app)
 >
-> **遊戲名稱：** 喵汪星人吸貓擼狗店
-> **正式網址：** https://meowoof-shop-2.vercel.app
+> **遊戲名稱：** 喵汪星人吸貓擼狗店<br>
+> **正式網址：** https://meowoof-shop-2.vercel.app<br>
 > **開發日期：** 2026-11-12 開始開發（最近更新 2026-12-02）
 
 # 🛸 喵汪星人吸貓擼狗店
